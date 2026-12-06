@@ -60,7 +60,11 @@ func localRelPathFor(rel string, windows bool) (string, error) {
 			parts[i] = "_"
 		}
 	}
-	return strings.Join(parts, "/"), nil
+	rel = strings.Join(parts, "/")
+	if !filepath.IsLocal(filepath.FromSlash(rel)) {
+		return "", fmt.Errorf("unsafe rel_path %q", rel)
+	}
+	return rel, nil
 }
 
 // windowsName maps one path component that is legal on Linux and Android to

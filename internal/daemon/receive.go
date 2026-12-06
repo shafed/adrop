@@ -519,9 +519,12 @@ func baseNames(paths []string) []string {
 	return out
 }
 
-// validRelPath accepts portable relative paths only; never normalize away traversal.
+// validRelPath accepts slash-separated relative paths without traversal;
+// never normalize it away. ':' and '\' are ordinary characters in Linux and
+// Android names, so they pass here: a Windows receiver maps them (localRelPath)
+// and createDirectory still checks the result is local to this system.
 func validRelPath(p string) bool {
-	if p == "" || strings.ContainsAny(p, "\\:\x00") {
+	if p == "" || strings.ContainsRune(p, 0) {
 		return false
 	}
 	for _, part := range strings.Split(p, "/") {
@@ -533,7 +536,7 @@ func validRelPath(p string) bool {
 }
 
 func (d *Daemon) createDirectory(rel string) error {
-	if !validRelPath(rel) {
+	if !validRelPath(rel) || !filepath.IsLocal(filepath.FromSlash(rel)) {
 		return fmt.Errorf("unsafe directory path %q", rel)
 	}
 	// os.Root confines filesystem operations even if a symlink changes concurrently.
