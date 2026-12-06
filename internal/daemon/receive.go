@@ -498,16 +498,51 @@ func (d *Daemon) receiveOneFile(conn net.Conn, meta proto.FileMeta, slot *fileSl
 				removePart(tmp)
 				return "", fmt.Errorf("sha256 mismatch")
 			}
-			if err := os.Rename(tmp, dest); err != nil {
+			final, err := d.placeFile(tmp, dest)
+			if err != nil {
 				removePart(tmp)
 				return "", err
 			}
 			_ = os.Remove(partMetaPath(tmp))
-			return dest, nil
+			return final, nil
 		default:
 			discard()
 			return "", fmt.Errorf("unexpected %s during file body", hdr.Type)
 		}
+	}
+}
+
+// placeFile moves a finished .adrop-part to dest without replacing a file
+// that appeared there during the transfer (SPEC §7: never overwrite): such a
+// file makes it take the next free name. It returns the final path.
+//
+// A hard link fails atomically when the name is taken. Where the file system
+// has no hard links (FAT, some Android storage) it falls back to checking
+// first and renaming, which leaves only a short window.
+func (d *Daemon) placeFile(tmp, dest string) (string, error) {
+	for {
+		err := os.Link(tmp, dest)
+		if err == nil {
+			_ = os.Remove(tmp)
+			return dest, nil
+		}
+		if !os.IsExist(err) {
+			if exists(dest) {
+				err = os.ErrExist
+			} else if err = os.Rename(tmp, dest); err == nil {
+				return dest, nil
+			}
+		}
+		if !os.IsExist(err) && !exists(dest) {
+			return "", err
+		}
+		d.slotMu.Lock()
+		next := uniquePathExcept(filepath.Dir(dest), filepath.Base(dest), func(candidate string) bool {
+			_, claimed := d.slots[candidate+partSuffix]
+			return claimed
+		})
+		d.slotMu.Unlock()
+		dest = next
 	}
 }
 
