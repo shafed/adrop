@@ -42,6 +42,7 @@ type queued struct {
 	Name   string    `json:"name"`
 	Paths  []string  `json:"paths,omitempty"`
 	Clip   []byte    `json:"clip,omitempty"`
+	MIME   string    `json:"mime,omitempty"` // of Clip; "" in older queues means text/plain
 	Added  time.Time `json:"added"`
 	Reason string    `json:"reason"`
 	Tries  int       `json:"tries"`
@@ -143,7 +144,11 @@ func (d *Daemon) retryQueue(ctx context.Context) {
 		}
 		var err error
 		if it.Clip != nil {
-			err = d.SendClipboard(ctx, it.Peer, it.Clip, "text/plain")
+			mime := it.MIME
+			if mime == "" {
+				mime = "text/plain"
+			}
+			err = d.SendClipboard(ctx, it.Peer, it.Clip, mime)
 		} else {
 			err = d.SendFiles(ctx, it.Peer, it.Paths, func(string) {})
 		}
@@ -232,7 +237,7 @@ func (d *Daemon) SendClipboardAnywhere(ctx context.Context, target string, data 
 			d.logger.Printf("clipboard through hubs to %s: %v", dev.Name, herr)
 		}
 	}
-	it := d.enqueue(queued{Peer: dev.Fingerprint, Name: dev.Name, Clip: data, Reason: d.waitReason(dev, err)})
+	it := d.enqueue(queued{Peer: dev.Fingerprint, Name: dev.Name, Clip: data, MIME: mime, Reason: d.waitReason(dev, err)})
 	return "queued: " + it.Reason, nil
 }
 
