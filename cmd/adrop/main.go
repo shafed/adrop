@@ -14,6 +14,7 @@
 //	adrop revoke <name|fp>            remove a trusted device
 //	adrop send [<peer>] <files...>    send files (peer optional, uses last-used)
 //	adrop clip [<peer>] [text]        push clipboard (peer optional, uses last-used)
+//	adrop update [install]            check for (Windows: install) a new release
 //	adrop version                     print this build's version
 //
 // The window (adrop-gui) and the CLI both talk to the daemon over a
@@ -70,6 +71,8 @@ func main() {
 		err = runSend(args)
 	case "clip", "clipboard":
 		err = runClip(args)
+	case "update":
+		err = runUpdate(args)
 	case "version", "--version":
 		fmt.Println(version.Shown(version.Version))
 		return
@@ -107,6 +110,8 @@ Usage:
   adrop revoke <name|fp-prefix> revoke (untrust) a device
   adrop send [<peer>] <file...>  send files to a peer (peer optional after first send)
   adrop clip [<peer>] [text]    push clipboard to a peer (peer optional after first send)
+  adrop update                  check for a new release (only when asked)
+  adrop update install          Windows: download, verify and run its installer
   adrop version                 print this build's version
 
 Environment:
