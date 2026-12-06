@@ -21,6 +21,16 @@ func TestParseBrowseLine(t *testing.T) {
 	}
 }
 
+// avahi-browse -r also reports IPv6 records. Their address is link-local,
+// would be written over a working IPv4 one, and the zeroconf browser takes
+// IPv4 only too: an IPv6 record is skipped.
+func TestParseBrowseLineSkipsIPv6(t *testing.T) {
+	line := `=;wlan0;IPv6;pixel;_adrop._tcp;local;pixel.local;fe80::1c2b:3cff:fe4d:5e6f;53127;"fp=abcd"`
+	if _, addr, _, ok := parseBrowseLine(line); ok {
+		t.Fatalf("IPv6 record accepted with addr %q", addr)
+	}
+}
+
 func TestParseBrowseLineSkipsNonResolved(t *testing.T) {
 	for _, line := range []string{
 		"+;eth0;IPv4;thinkpad;_adrop._tcp;local",

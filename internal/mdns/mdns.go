@@ -14,6 +14,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -129,6 +130,11 @@ func parseBrowseLine(line string) (name, addr, fp string, ok bool) {
 	if len(fields) < 10 {
 		return "", "", "", false
 	}
+	// IPv4 only, like the zeroconf browser: an IPv6 record (usually
+	// link-local, without a zone) would overwrite a working IPv4 address.
+	if fields[2] != "IPv4" {
+		return "", "", "", false
+	}
 	// fields[3]=name, fields[7]=address, fields[8]=port, fields[9]=txt
 	recName := fields[3]
 	address := fields[7]
@@ -148,7 +154,7 @@ func parseBrowseLine(line string) (name, addr, fp string, ok bool) {
 		return "", "", "", false
 	}
 
-	return recName, fmt.Sprintf("%s:%d", address, port), fp, true
+	return recName, net.JoinHostPort(address, strconv.Itoa(port)), fp, true
 }
 
 // parseRemoveLine parses a removal from avahi-browse -p output:
