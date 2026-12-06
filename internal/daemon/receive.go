@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/shafed/adrop/internal/ipc"
@@ -30,10 +31,16 @@ func (d *Daemon) handlePeer(ctx context.Context, raw net.Conn) {
 		d.logger.Printf("peer: non-TLS connection")
 		return
 	}
+	// A host that connects and stays silent must not hold this goroutine
+	// and its socket: the handshake gets peerTimeout.
+	if d.peerTimeout > 0 {
+		_ = conn.SetDeadline(time.Now().Add(d.peerTimeout))
+	}
 	if err := conn.Handshake(); err != nil {
 		d.logger.Printf("peer handshake: %v", err)
 		return
 	}
+	_ = conn.SetDeadline(time.Time{})
 	fp, err := peerFP(conn)
 	if err != nil {
 		d.logger.Printf("peer fingerprint: %v", err)
@@ -51,8 +58,13 @@ func (d *Daemon) handlePeer(ctx context.Context, raw net.Conn) {
 // (lan=false, where the source address says nothing about the peer's LAN
 // address and is not stored).
 func (d *Daemon) servePeer(ctx context.Context, conn net.Conn, fp string, lan bool) {
-	// Hello exchange: read their hello, send ours.
+	// Hello exchange: read their hello, send ours. The Hello comes right
+	// after connecting; a peer that does not send it is dropped.
+	if d.peerTimeout > 0 {
+		_ = conn.SetReadDeadline(time.Now().Add(d.peerTimeout))
+	}
 	hello, err := proto.ReadHeader(conn)
+	_ = conn.SetReadDeadline(time.Time{})
 	if err != nil || hello.Type != proto.TypeHello {
 		d.logger.Printf("peer: expected hello, got %v (%v)", hello.Type, err)
 		return

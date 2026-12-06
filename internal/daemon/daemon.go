@@ -48,6 +48,10 @@ type Daemon struct {
 
 	logger *log.Logger
 
+	// peerTimeout bounds the TLS handshake and the Hello of an inbound peer
+	// connection, so a host that connects and stays silent is dropped.
+	peerTimeout time.Duration
+
 	// pairWindow, when non-nil, allows the next inbound connection from an
 	// as-yet-untrusted peer to complete pairing. Guarded by pairMu.
 	pairMu     sync.Mutex
@@ -161,6 +165,7 @@ func New(opt Options) (*Daemon, error) {
 		autoIP:       opt.AdvertiseIP == "",
 		relayAddr:    relay,
 		logger:       logger,
+		peerTimeout:  30 * time.Second,
 		downloadDir:  dl,
 		clipboardSet: opt.ClipboardSet,
 		clipboardGet: opt.ClipboardGet,
