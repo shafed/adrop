@@ -20,6 +20,7 @@ func Send(ctx context.Context, summary, body string) error {
 	cmd := exec.CommandContext(ctx, "notify-send",
 		"--app-name=adrop",
 		"--icon=phone",
+		"--", // summary and body are peer text: never options
 		summary, body)
 	return cmd.Run()
 }
