@@ -41,25 +41,56 @@ func EndpointFile() string {
 // SocketPath names the IPC endpoint in messages.
 func SocketPath() string { return EndpointFile() }
 
+// tokenListener hands out only connections that presented the token. Each
+// connection is checked in its own goroutine, so one that stays silent for
+// its 5 s does not hold up the others.
 type tokenListener struct {
 	net.Listener
 	token string
+	ready chan net.Conn
+	done  chan struct{} // closed when the inner Accept fails; err is set
+	err   error
 }
 
-func (l *tokenListener) Accept() (net.Conn, error) {
+func newTokenListener(ln net.Listener, token string) *tokenListener {
+	l := &tokenListener{Listener: ln, token: token, ready: make(chan net.Conn), done: make(chan struct{})}
+	go l.acceptLoop()
+	return l
+}
+
+func (l *tokenListener) acceptLoop() {
 	for {
 		c, err := l.Listener.Accept()
 		if err != nil {
-			return nil, err
+			l.err = err
+			close(l.done)
+			return
 		}
-		c.SetReadDeadline(time.Now().Add(5 * time.Second))
-		line, err := readLine(c)
-		c.SetReadDeadline(time.Time{})
-		if err != nil || subtle.ConstantTimeCompare([]byte(line), []byte(l.token)) != 1 {
-			c.Close()
-			continue
-		}
+		go l.check(c)
+	}
+}
+
+func (l *tokenListener) check(c net.Conn) {
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	line, err := readLine(c)
+	c.SetReadDeadline(time.Time{})
+	if err != nil || subtle.ConstantTimeCompare([]byte(line), []byte(l.token)) != 1 {
+		c.Close()
+		return
+	}
+	select {
+	case l.ready <- c:
+	case <-l.done:
+		c.Close()
+	}
+}
+
+func (l *tokenListener) Accept() (net.Conn, error) {
+	select {
+	case c := <-l.ready:
 		return c, nil
+	case <-l.done:
+		return nil, l.err
 	}
 }
 
@@ -99,7 +130,7 @@ func Listen() (net.Listener, string, func(), error) {
 		ln.Close()
 		return nil, "", nil, err
 	}
-	return &tokenListener{Listener: ln, token: ep.Token}, ep.Addr, func() { ln.Close(); os.Remove(file) }, nil
+	return newTokenListener(ln, ep.Token), ep.Addr, func() { ln.Close(); os.Remove(file) }, nil
 }
 
 // Dial connects to the daemon and presents the token.
