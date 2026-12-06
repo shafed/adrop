@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/shafed/adrop/internal/ipc"
+	"github.com/shafed/adrop/internal/version"
 )
 
 // handleIPC serves one CLI connection: read a Request, stream Responses.
@@ -43,6 +44,7 @@ func (d *Daemon) handleIPC(ctx context.Context, conn net.Conn) {
 			LastPeer:    lastPeerName,
 			RNSAddr:     rnsAddr,
 			RNSHubs:     rnsHubs,
+			Version:     version.Shown(version.Version),
 		}, Done: true})
 
 	case ipc.CmdPairShow:

@@ -127,6 +127,7 @@ type StatusInfo struct {
 	LastPeer    string   `json:"last_peer,omitempty"` // name of last-used send target
 	RNSAddr     string   `json:"rns_addr,omitempty"`  // Reticulum address, when it is on
 	RNSHubs     []string `json:"rns_hubs,omitempty"`  // hubs that pass the measurement
+	Version     string   `json:"version,omitempty"`   // the daemon's build (internal/version)
 }
 
 // PairInfo is one tap pairing: the code both screens show and who is asking.
