@@ -534,17 +534,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               MaterialPageRoute(builder: (_) => DevicesPage(backend: b)),
             ).then((_) => _refresh()),
           ),
-          if (b is ChannelBackend)
-            IconButton(
-              tooltip: 'Settings',
-              icon: const Icon(Icons.settings),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => SettingsPage(backend: b as ChannelBackend),
-                ),
-              ),
+          IconButton(
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => SettingsPage(backend: b)),
             ),
+          ),
         ],
       ),
       body: body,
