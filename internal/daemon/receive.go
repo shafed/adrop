@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/shafed/adrop/internal/ipc"
 	"github.com/shafed/adrop/internal/notify"
@@ -156,13 +157,23 @@ func (d *Daemon) receiveClipboard(ctx context.Context, conn net.Conn, peerName s
 	}
 	_ = proto.WriteControl(conn, proto.Header{Type: proto.TypeAck, OK: true})
 
-	preview := strings.TrimSpace(string(buf))
-	if len(preview) > 60 {
-		preview = preview[:60] + "…"
-	}
-	_ = notify.Send(ctx, "Clipboard from "+peerName, preview)
+	_ = notify.Send(ctx, "Clipboard from "+peerName, clipPreview(buf))
 	d.logger.Printf("clipboard set from %s (%d bytes)", peerName, len(buf))
 	return nil
+}
+
+// clipPreview is the notification text for a received clipboard: at most 60
+// bytes, cut on a rune boundary so a multi-byte character is never split.
+func clipPreview(buf []byte) string {
+	preview := strings.TrimSpace(string(buf))
+	if len(preview) <= 60 {
+		return preview
+	}
+	cut := 60
+	for cut > 0 && !utf8.RuneStart(preview[cut]) {
+		cut--
+	}
+	return preview[:cut] + "…"
 }
 
 func (d *Daemon) receiveFiles(ctx context.Context, conn net.Conn, peerName string, manifest []proto.FileMeta, resume bool) error {
