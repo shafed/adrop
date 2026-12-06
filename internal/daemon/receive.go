@@ -283,7 +283,10 @@ func (d *Daemon) receiveFilesWithProgress(ctx context.Context, conn net.Conn, pe
 				err = fmt.Errorf("invalid directory entry")
 			}
 			if err == nil {
-				err = d.createDirectory(meta.RelPath)
+				var rel string
+				if rel, err = localRelPath(meta.RelPath); err == nil {
+					err = d.createDirectory(rel)
+				}
 			}
 			if err != nil {
 				_ = proto.WriteControl(conn, proto.Header{Type: proto.TypeAck, FileIndex: hdr.FileIndex, Error: err.Error()})
@@ -350,11 +353,11 @@ type fileSlot struct {
 func (d *Daemon) reserveSlot(meta proto.FileMeta) (*fileSlot, error) {
 	name := sanitizeName(meta.Name)
 	if meta.RelPath != "" {
-		if !validRelPath(meta.RelPath) {
-			return nil, fmt.Errorf("unsafe rel_path %q", meta.RelPath)
+		rel, err := localRelPath(meta.RelPath)
+		if err != nil {
+			return nil, err
 		}
-		clean := filepath.FromSlash(meta.RelPath)
-		name = clean
+		name = filepath.FromSlash(rel)
 	}
 
 	d.slotMu.Lock()
