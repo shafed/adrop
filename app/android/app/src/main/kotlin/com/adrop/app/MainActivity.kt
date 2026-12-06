@@ -51,6 +51,16 @@ class MainActivity : FlutterActivity() {
         handleIntent(intent)
     }
 
+    override fun onResume() {
+        super.onResume()
+        Updater.front = this
+    }
+
+    override fun onPause() {
+        if (Updater.front === this) Updater.front = null
+        super.onPause()
+    }
+
     override fun onDestroy() {
         events?.let { Core.listeners.remove(it) }
         if (isFinishing && !Core.setting(this, "background")) AdropService.stop(this)
@@ -153,6 +163,8 @@ class MainActivity : FlutterActivity() {
                         }
                         "takeShared" -> { awaitCopies(); synchronized(shared) { shared.toList().also { shared.clear() } } }
                         "open" -> open(call.arguments as String).let { null }
+                        "updateCheck" -> Updater.check()
+                        "updateInstall" -> Updater.install(this).let { null }
                         "pickFolder" -> {
                             main.post {
                                 pendingFolder = result
@@ -166,6 +178,8 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     main.post { result.success(value) }
+                } catch (e: CodedException) {
+                    main.post { result.error(e.code, e.message, null) }
                 } catch (e: Exception) {
                     main.post { result.error("core", e.message, null) }
                 }

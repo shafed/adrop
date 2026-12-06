@@ -180,7 +180,20 @@
   выпуска.
 - Телефон: `core.UpdateCheck()` (JSON) и `core.UpdateDownload(dir)` (путь к
   APK) с платформой `android-arm64`; версию ядру даёт `build-core.sh`, ту же,
-  что APK.
+  что APK. `make app-android`/`app-linux` передают Flutter `--build-name`
+  (`scripts/version.sh`) и `--build-number` (код версии, не меньше 1:
+  `internal/version/buildnumber`) — это `versionName`/`versionCode` APK.
+- Android: `Updater.kt` — `updateCheck` и `updateInstall` канала
+  `adrop/core`; APK из `UpdateDownload(cacheDir/update)` ставится сессией
+  `PackageInstaller`, ответ системы приходит в `InstallReceiver`
+  (подтверждение пользователя открывается из окна, отмена —
+  `update-cancelled`). Без разрешения «установка неизвестных приложений»
+  открывается его настройка и возвращается `install-permission`.
+- Решение владельца — подпись: выпускной APK пока подписан debug-ключом.
+  Обновление ставится только поверх APK с той же подписью. Если есть
+  `app/android/key.properties` (`storeFile`, `storePassword`, `keyAlias`,
+  `keyPassword`; не в git), `build.gradle.kts` подписывает им; переход на
+  свой ключ — один раз переустановить приложение вручную.
 - Проверено тестами с httptest (без сети). Не проверено: настоящий выпуск
   на GitHub, запуск установщика на Windows, установка APK на телефоне.
 
