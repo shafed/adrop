@@ -116,6 +116,12 @@ func (s *Store) loadOrCreateIdentity() error {
 	if !os.IsNotExist(errKey) && errKey != nil {
 		return errKey
 	}
+	if errKey == nil {
+		// The key is there but its certificate is not readable (deleted, or
+		// locked by another program for a moment). A new identity would change
+		// the fingerprint every paired device pins, so refuse instead.
+		return fmt.Errorf("identity.key exists but identity.crt cannot be read (%w); move both away to start with a new identity", errCrt)
+	}
 	return s.createIdentity()
 }
 

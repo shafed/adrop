@@ -192,3 +192,28 @@ func TestAddDevicePersists(t *testing.T) {
 		t.Fatal("device did not persist across reopen")
 	}
 }
+
+// A key whose certificate cannot be read is an error, not a reason to make a
+// new identity: that would silently change the fingerprint every paired
+// device pins.
+func TestOpenKeepsKeyWhenCertMissing(t *testing.T) {
+	dir := t.TempDir()
+	s1, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := os.ReadFile(s1.keyPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(s1.certPath()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(dir); err == nil {
+		t.Fatal("Open with identity.key but no identity.crt succeeded")
+	}
+	after, err := os.ReadFile(s1.keyPath())
+	if err != nil || string(after) != string(key) {
+		t.Fatalf("identity.key was replaced (err %v)", err)
+	}
+}
