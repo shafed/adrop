@@ -68,6 +68,39 @@ class Status {
   final List<String> rnsHubs;
 }
 
+/// The latest release compared with this build (ipc.UpdateInfo on the PC,
+/// update.Result from the core on the phone).
+class UpdateInfo {
+  UpdateInfo(
+    this.current,
+    this.latest,
+    this.newer,
+    this.installable,
+    this.page,
+  );
+  factory UpdateInfo.fromJson(Map<String, dynamic> j) => UpdateInfo(
+    j['current'] ?? '',
+    j['latest'] ?? '',
+    j['newer'] == true,
+    j['installable'] == true,
+    j['page'] ?? '',
+  );
+
+  /// This build's version, without a leading v.
+  final String current;
+
+  /// The latest release.
+  final String latest;
+
+  /// The latest release is newer than this build.
+  final bool newer;
+
+  /// Newer, and there is an installer for this platform; otherwise the
+  /// release [page] is the way to it (Linux).
+  final bool installable;
+  final String page;
+}
+
 /// A daemon event (ipc.Event): receives, pairing requests, the queue.
 class AdropEvent {
   AdropEvent(

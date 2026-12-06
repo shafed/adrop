@@ -43,6 +43,17 @@ abstract class Backend {
   Future<void> unqueue(String id);
   Future<String> ping(String target);
 
+  /// Compares this build with the latest release. Goes to the network only
+  /// when called: the user asked.
+  Future<UpdateInfo> updateCheck();
+
+  /// Downloads the newer release's installer, verified against the
+  /// release's SHA-256, and starts it: on Windows the installer replaces the
+  /// app and this window exits; on Android the system installs the APK and
+  /// this returns once it has (throws when it was refused or cancelled).
+  /// Only for an [UpdateInfo.installable] update.
+  Future<void> updateInstall();
+
   /// Whether the device can read its own clipboard to send it (the PC can).
   bool get canSendOwnClipboard;
 }
@@ -53,8 +64,11 @@ abstract class PairSession {
 }
 
 class BackendException implements Exception {
-  BackendException(this.message);
+  BackendException(this.message, {this.code = ''});
   final String message;
+
+  /// Why, for the failures the UI tells apart (e.g. "install-permission").
+  final String code;
   @override
   String toString() => message;
 }
