@@ -113,6 +113,53 @@ copied path), the clipboard, and what came in. If the daemon isn't running,
 the window says so and offers **Start daemon**. The QR button pairs by QR, the
 devices button renames and revokes, Esc goes back. A bare `adrop` opens it.
 
+### Windows
+
+`adrop-windows-setup.exe` installs for the current user, without
+administrator rights, into `%LOCALAPPDATA%\Programs\adrop`: `adrop.exe` (CLI),
+`adrop-daemon.exe` (the daemon, no console window) and the window
+(`adrop-gui.exe`). It starts the daemon at login (`HKCU\…\Run`, the same value
+as `adrop autostart on|off`; an update keeps `off`), adds a Start Menu entry
+and an entry in "Installed apps". It stops a running adrop of this user before
+replacing files and starts the daemon again afterwards. Silent:
+`adrop-windows-setup.exe /S`; `/S /relaunch` also reopens the window (the
+updater uses it). Removal leaves `%AppData%\adrop` (keys, paired devices) in
+place.
+
+Build it on Linux (needs NSIS 3 with the 64-bit stubs and 7z):
+
+```sh
+make windows-installer ADROP_WINDOW_WINDOWS=<dir with adrop-gui.exe>
+```
+
+The window bundle (`flutter build windows --release` in `app/`) is built on
+Windows only, normally by the `window-windows` job of
+`.github/workflows/release.yml`. `make windows` still cross-builds the bare
+`adrop.exe` and `adrop-daemon.exe`.
+
+### Releases and updates
+
+Versions come from git tags `vX.Y.Z` (`scripts/version.sh`). A release lives
+in the GitHub Releases of this repository under fixed names:
+`adrop-windows-setup.exe`, `adrop-android-arm64.apk`,
+`adrop-linux-amd64.tar.gz` (the `adrop` binary) and `latest.json` (version,
+version code, SHA-256 of the Windows and Android files). adrop looks at
+`releases/latest/download/latest.json` only when asked to check for updates;
+it never polls.
+
+To release:
+
+```sh
+git tag v0.2.0 && git push origin v0.2.0
+gh workflow run release.yml -f ref=v0.2.0   # Windows window, installer, Linux tarball
+make release-dry-run                        # artifact + local APK + latest.json, no release
+scripts/publish.sh                          # draft release, check, publish
+```
+
+`release.yml` builds and publishes nothing; `scripts/publish.sh` downloads its
+artifact, builds the APK locally (`make app-android`), writes `latest.json`
+and publishes the release.
+
 ## Usage
 
 ```sh

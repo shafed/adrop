@@ -151,6 +151,51 @@
   Linux-демон и наоборот. Не проверено: буфер обмена, уведомления,
   автозапуск, окно Flutter под Windows (собирается только на Windows),
   настоящий Windows.
+- Установщик — `dist/adrop-windows-setup.exe` (NSIS 3, 64-битный Unicode,
+  `packaging/windows/adrop.nsi`), собирает `scripts/package-windows.sh
+<версия>` (`make windows-installer`) на Linux; окно берёт из
+  `ADROP_WINDOW_WINDOWS` — сборки задачи `window-windows` в
+  `.github/workflows/release.yml`. Ставит пользователю без прав
+  администратора в `%LOCALAPPDATA%\Programs\adrop`: `adrop.exe`,
+  `adrop-daemon.exe`, окно (`adrop-gui.exe`, DLL, `data\`) рядом. Перед
+  заменой гасит `adrop-gui.exe`, `adrop-daemon.exe` и `adrop.exe` этого
+  пользователя (`taskkill /FI "USERNAME eq …"`; taskkill из wine `/FI` не
+  знает, поэтому при занятом файле — повтор без фильтра), после — запускает
+  демон, с `/relaunch` ещё и окно. Автозапуск — то же значение `Run\adrop`,
+  что у `adrop autostart`; при обновлении пишется, только если уже есть
+  (выключенный автозапуск обновление не включает). Ярлык в «Пуске», запись
+  в «Установленных приложениях» (`HKCU\…\Uninstall\adrop`). Удаление
+  `%AppData%\adrop` не трогает. Список файлов окна для удаления скрипт
+  генерирует из сборки, удаляется ровно поставленное.
+- Скрипт сверяет установщик: `7z l` — все файлы на месте, `7z x` — каждый
+  совпадает с собранным, подсистема PE демона — GUI, CLI — консоль.
+- Проверено под wine (префикс во временном каталоге, Xvfb, окно — заглушка):
+  `/S /relaunch` кладёт файлы, пишет `Run`, `Uninstall`, ярлык, запускает
+  демон и окно; повторная установка поверх работающего демона его гасит и
+  поднимает заново; после удаления значения `Run` обновление его не
+  возвращает; `uninstall.exe /S` убирает файлы, ключи, ярлык и демон,
+  `%AppData%\adrop` остаётся. Не проверено: настоящий Windows и настоящее
+  окно Flutter в установщике.
+
+## Выпуски
+
+- Версия — от тега `vX.Y.Z` (`scripts/version.sh`): на теге `X.Y.Z`, после —
+  `X.Y.Z.rN.gHASH`, без тега — `0.0.0-dev.gHASH`.
+- Выпуск — GitHub Releases публичного `shafed/adrop`, имена постоянные:
+  `adrop-windows-setup.exe`, `adrop-android-arm64.apk`,
+  `adrop-linux-amd64.tar.gz` (только `adrop`), `latest.json` (версия, код,
+  SHA-256 файлов Windows и Android).
+- `release.yml` (только вручную, `gh workflow run release.yml -f ref=vX.Y.Z`)
+  собирает окно Windows, установщик и архив Linux и ничего не публикует. NSIS
+  3.13 собирается из исходников и кэшируется, как в pulsar: NSIS из Ubuntu
+  без 64-битных заглушек.
+- `scripts/publish.sh` — на машине владельца: чистое дерево, HEAD ровно на
+  теге; берёт артефакт успешного прогона на этом коммите (файл `BUILD` —
+  версия и коммит), собирает APK (`make app-android` с `ADROP_VERSION`,
+  `ADROP_BUILD_NAME`, `ADROP_BUILD_NUMBER`) и отказывается, если `aapt2` не
+  видит в нём этих versionName и versionCode; пишет `latest.json`, создаёт
+  черновик, сверяет файлы и только потом публикует. `--dry-run`
+  (`make release-dry-run`) — всё, кроме вызовов `gh release`.
 
 ## Не проверено вживую
 
