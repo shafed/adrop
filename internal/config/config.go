@@ -286,6 +286,7 @@ func (s *Store) AddDevice(d Device) error {
 	if d.PairedAt.IsZero() {
 		d.PairedAt = time.Now()
 	}
+	d.Name = s.freeNameLocked(d.Name, d.Fingerprint)
 	for i := range s.devices {
 		if s.devices[i].Fingerprint == d.Fingerprint {
 			s.devices[i] = d
@@ -294,6 +295,28 @@ func (s *Store) AddDevice(d Device) error {
 	}
 	s.devices = append(s.devices, d)
 	return s.saveDevicesLocked()
+}
+
+// freeNameLocked returns name, or name with " (2)", " (3)"... appended when a
+// device with another fingerprint already has it: sends and revokes pick
+// devices by name, so two devices must not share one.
+func (s *Store) freeNameLocked(name, fingerprint string) string {
+	taken := func(n string) bool {
+		for _, d := range s.devices {
+			if d.Name == n && d.Fingerprint != fingerprint {
+				return true
+			}
+		}
+		return false
+	}
+	if !taken(name) {
+		return name
+	}
+	for i := 2; ; i++ {
+		if c := fmt.Sprintf("%s (%d)", name, i); !taken(c) {
+			return c
+		}
+	}
 }
 
 // UpdateAddr refreshes the last-known address for a fingerprint, if present,
