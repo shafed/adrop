@@ -11,7 +11,7 @@ APPS_DIR := $(HOME)/.local/share/applications
 .PHONY: all build build-daemon build-relay test vet race install relay-install \
         relay-uninstall uninstall clean dolphin-install dolphin-uninstall \
         core-android app-linux app-android app-install app-uninstall windows \
-        windows-installer
+        windows-installer release-dry-run
 
 APP_DIR := $(HOME)/.local/lib/adrop-gui
 ICON_DIR := $(HOME)/.local/share/icons/hicolor
@@ -65,6 +65,11 @@ windows:
 #   make windows-installer ADROP_WINDOW_WINDOWS=<dir with adrop-gui.exe>
 windows-installer:
 	ADROP_WINDOW_WINDOWS="$(ADROP_WINDOW_WINDOWS)" bash scripts/package-windows.sh "$$(bash scripts/version.sh)"
+
+# Everything scripts/publish.sh does for the tag at HEAD (CI artifact, APK,
+# latest.json) except creating the GitHub release.
+release-dry-run:
+	bash scripts/publish.sh --dry-run
 
 # The Android app embeds the Go core (core/) through gomobile.
 core-android:
