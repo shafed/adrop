@@ -1,0 +1,147 @@
+name: release
+
+# Builds the PC files of one adrop release from one commit: the Windows
+# installer (adrop-windows-setup.exe) and the Linux CLI
+# (adrop-linux-amd64.tar.gz). Publishes NOTHING: scripts/publish.sh on the
+# owner's machine downloads this run's artifact, adds the Android APK it
+# builds locally, writes latest.json and makes the GitHub release.
+#
+# Started by hand only (also by scripts/publish.sh):
+#   gh workflow run release.yml -f ref=v0.2.0
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: release tag vX.Y.Z (or a branch for a trial build)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  # The PC window for Windows: Flutter builds Windows only on Windows.
+  window-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          # scripts/version.sh counts from the tag.
+          fetch-depth: 0
+      - name: versions
+        id: v
+        shell: bash
+        run: |
+          echo "flutter=$(tr -d '[:space:]' < .flutter-version)" >> "$GITHUB_OUTPUT"
+          v=$(bash scripts/version.sh)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          # The exe's file version: X.Y.Z and the commits after the tag.
+          if [[ $v =~ ^([0-9]+\.[0-9]+\.[0-9]+)(\.r([0-9]+))? ]]; then
+            echo "name=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+            echo "number=${BASH_REMATCH[3]:-0}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=0.0.0" >> "$GITHUB_OUTPUT"
+            echo "number=0" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ steps.v.outputs.flutter }}
+          channel: stable
+      - name: window build
+        working-directory: app
+        shell: bash
+        env:
+          BUILD_NAME: ${{ steps.v.outputs.name }}
+          BUILD_NUMBER: ${{ steps.v.outputs.number }}
+        run: |
+          flutter pub get
+          flutter build windows --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
+          ls build/windows/x64/runner/Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: adrop-window-windows
+          path: app/build/windows/x64/runner/Release
+          if-no-files-found: error
+
+  # The Windows installer and the Linux tarball.
+  package:
+    needs: window-windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          # scripts/version.sh counts from the tag.
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: packages
+        run: |
+          sudo apt-get update -q
+          # 7z: scripts/package-windows.sh lists and unpacks the installer.
+          sudo apt-get install -y -q p7zip-full
+          7z | head -3
+      # NSIS 3.13 built from source, as pulsar does (pulsar
+      # .github/workflows/release.yml): packaging/windows/adrop.nsi asks for
+      # Target amd64-unicode, the 64-bit Unicode stub. Ubuntu's apt nsis
+      # (3.0x) ships only the 32-bit stubs and cannot build it. Built once,
+      # then taken from the GitHub cache.
+      - name: nsis cache
+        id: nsis
+        uses: actions/cache@v4
+        with:
+          path: ~/nsis
+          key: nsis-3.13-amd64-${{ runner.os }}-${{ runner.arch }}
+      - name: nsis build
+        if: steps.nsis.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get install -y -q scons mingw-w64 libz-mingw-w64-dev zlib1g-dev
+          curl -fsSL -o /tmp/nsis.tar.bz2 "https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13-src.tar.bz2"
+          echo "a8ffe024602d46b6d766f9e1ce30c324ad2a24daeacd3efc2642d436a0c157ac  /tmp/nsis.tar.bz2" | sha256sum -c
+          tar -xjf /tmp/nsis.tar.bz2 -C /tmp
+          cd /tmp/nsis-3.13-src
+          scons VERSION=3.13 PREFIX="$HOME/nsis" PREFIX_CONF="$HOME/nsis/etc" SKIPUTILS='NSIS Menu' SKIPDOC=all \
+            STRIP_CP=false TARGET_ARCH=amd64 ZLIB_W32=/usr/x86_64-w64-mingw32/ NSIS_MAX_STRLEN=8192 NSIS_CONFIG_LOG=yes install
+      - name: nsis path
+        run: |
+          echo "$HOME/nsis/bin" >> "$GITHUB_PATH"
+          "$HOME/nsis/bin/makensis" -VERSION
+          ls "$HOME/nsis/share/nsis/Stubs" | grep -q '^lzma_solid-amd64-unicode$' || { echo "no amd64 stubs"; exit 1; }
+      - name: version
+        id: version
+        run: echo "version=$(scripts/version.sh)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: adrop-window-windows
+          path: ${{ runner.temp }}/window-windows
+      - name: windows installer
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: ADROP_WINDOW_WINDOWS=$RUNNER_TEMP/window-windows scripts/package-windows.sh "$VERSION"
+      - name: linux tarball
+        # The adrop binary only: CLI and daemon in one (make install puts it
+        # in place twice, as adrop and adrop-daemon).
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/linux"
+          CGO_ENABLED=0 go build -trimpath -ldflags "-X github.com/shafed/adrop/internal/version.Version=$VERSION" \
+            -o "$RUNNER_TEMP/linux/adrop" ./cmd/adrop
+          tar -C "$RUNNER_TEMP/linux" -czf dist/adrop-linux-amd64.tar.gz adrop
+          tar -tzvf dist/adrop-linux-amd64.tar.gz
+      - name: collect
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          out=$RUNNER_TEMP/release
+          mkdir -p "$out"
+          cp dist/adrop-windows-setup.exe dist/adrop-linux-amd64.tar.gz "$out/"
+          # scripts/publish.sh checks that this is the build of its tag.
+          printf '%s\n%s\n' "$VERSION" "$(git rev-parse HEAD)" > "$out/BUILD"
+          ls -l "$out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: adrop-release
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
