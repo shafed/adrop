@@ -14,6 +14,7 @@ import 'devices.dart';
 import 'pair.dart';
 import 'queue.dart';
 import 'settings.dart';
+import 'theme.dart';
 
 /// The one screen: where to send, what to send, what came in.
 class HomePage extends StatefulWidget {
@@ -49,6 +50,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool _sentStaged = false;
   String _outLine = '';
   String? _outError;
+  bool _errOpen = false;
 
   // Incoming session.
   String? _inTitle;
@@ -199,6 +201,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _staged = paths;
       _sentStaged = false;
       _outError = null;
+      _errOpen = false;
       _outLine = '';
     });
     if (sendNow) _sendStaged();
@@ -232,12 +235,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<void> _chooseFiles() async {
     final files = await openFiles();
-    if (files.isNotEmpty) _stage(files.map((f) => f.path).toList(), sendNow: desktop);
+    if (files.isNotEmpty) {
+      _stage(files.map((f) => f.path).toList(), sendNow: desktop);
+    }
   }
 
   Future<void> _choosePhotos() async {
     final photos = await ImagePicker().pickMultiImage();
-    if (photos.isNotEmpty) _stage(photos.map((f) => f.path).toList(), sendNow: false);
+    if (photos.isNotEmpty) {
+      _stage(photos.map((f) => f.path).toList(), sendNow: false);
+    }
   }
 
   Future<void> _chooseFolder() async {
@@ -328,7 +335,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (_hasStaged && text) return 'Send files and text';
     if (_hasStaged) return 'Send ${_staged.length} item(s)';
     if (text) return 'Send text';
-    return b.canSendOwnClipboard ? 'Send clipboard' : 'Send';
+    return b.canSendOwnClipboard
+        ? 'Send clipboard'
+        : 'Add files or text to send';
   }
 
   bool get _canSend =>
@@ -385,160 +394,373 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _subscribe();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    Widget body = ListView(
-      padding: const EdgeInsets.all(16),
+  /// A device to send to. The chosen one is a heavy teal tile with a white
+  /// check stroke, as the app icon is; the others are quiet white tiles.
+  Widget _deviceTile(Device d) {
+    final s = Theme.of(context).colorScheme;
+    final on = d.name == _target;
+    final radius = BorderRadius.circular(AdropTheme.rBig);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          gradient: on ? AdropTheme.brandGradient : null,
+          color: on ? null : s.surfaceContainerHighest,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: () => setState(() => _target = d.name),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: on ? 18 : 14,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          d.name,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                color: on ? Colors.white : null,
+                                fontSize: on ? 18 : null,
+                                fontWeight: on ? FontWeight.w800 : null,
+                              ),
+                        ),
+                        if (d.addr.isNotEmpty)
+                          Text(
+                            d.addr,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: on ? Colors.white70 : null),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  on
+                      ? Container(
+                          width: 36,
+                          height: 36,
+                          decoration: const BoxDecoration(
+                            color: Color(0x33FFFFFF),
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: const BrandIcon(
+                            BrandKind.check,
+                            size: 26,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: s.outline, width: 2),
+                          ),
+                        ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Nearby devices: a plain list, rows split by a hairline, no cards.
+  Widget _nearbyList() {
+    final s = Theme.of(context).colorScheme;
+    return Column(
       children: [
-        if (_daemonDown != null) _daemonCard(),
-        if (_inTitle != null) _receiveCard(),
-        _section('Send to'),
-        if (_devicesLoaded && _devices.isEmpty)
-          const Text(
-            'No paired devices yet. Pair one below or with the QR button above.',
-          ),
-        for (final d in _devices)
-          Card(
-            child: ListTile(
-              leading: Icon(
-                Icons.devices,
-                color: d.name == _target
-                    ? Theme.of(context).colorScheme.primary
-                    : null,
-              ),
-              title: Text(d.name),
-              subtitle: Text(d.addr),
-              selected: d.name == _target,
-              trailing: d.name == _target
-                  ? const Icon(Icons.check_circle)
-                  : null,
-              onTap: () => setState(() => _target = d.name),
-            ),
-          ),
-        if (_nearby.isNotEmpty) ...[
-          _section('Nearby'),
-          for (final n in _nearby)
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.wifi_tethering),
-                title: Text(n.name),
-                subtitle: Text(n.addr),
-                trailing: FilledButton.tonal(
-                  onPressed: () => _pairWith(n),
-                  child: const Text('Pair'),
+        for (var i = 0; i < _nearby.length; i++) ...[
+          if (i > 0) Divider(height: 1, color: s.outlineVariant),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              children: [
+                BrandIcon(
+                  _isThisPc(_nearby[i]) ? BrandKind.monitor : BrandKind.nearby,
+                  size: 28,
+                  color: s.onSurfaceVariant,
                 ),
-              ),
-            ),
-        ],
-        _section('Files'),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            FilledButton.icon(
-              onPressed: _target == null || _sending ? null : _chooseFiles,
-              icon: const Icon(Icons.attach_file),
-              label: const Text('Choose files'),
-            ),
-            if (!desktop)
-              FilledButton.tonalIcon(
-                onPressed: _target == null || _sending ? null : _choosePhotos,
-                icon: const Icon(Icons.photo_library),
-                label: const Text('Photos'),
-              ),
-            OutlinedButton.icon(
-              onPressed: _target == null || _sending ? null : _chooseFolder,
-              icon: const Icon(Icons.folder),
-              label: const Text('Folder'),
-            ),
-            if (!desktop)
-              OutlinedButton.icon(
-                onPressed: _target == null || _sending ? null : _takePhoto,
-                icon: const Icon(Icons.photo_camera),
-                label: const Text('Photo'),
-              ),
-          ],
-        ),
-        if (desktop) _dropZone(),
-        if (_staged.isNotEmpty || _outLine.isNotEmpty || _outError != null)
-          _outCard(),
-        _section('Clipboard'),
-        TextField(
-          controller: _text,
-          minLines: 1,
-          maxLines: 4,
-          decoration: InputDecoration(
-            hintText: b.canSendOwnClipboard
-                ? 'Text to send (empty: this PC\'s clipboard)'
-                : 'Text to send',
-            border: const OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            onPressed: _canSend ? _send : null,
-            icon: const Icon(Icons.send),
-            label: Text(
-              _target == null ? 'Select a device' : '$_sendLabel → $_target',
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _nearby[i].name,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      Text(
+                        _nearby[i].addr,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (_isThisPc(_nearby[i]))
+                  Text(
+                    'this PC',
+                    style: TextStyle(
+                      color: s.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  )
+                else
+                  TextButton.icon(
+                    onPressed: () => _pairWith(_nearby[i]),
+                    icon: const BrandIcon(BrandKind.pair, size: 20),
+                    label: const Text('Pair'),
+                  ),
+              ],
             ),
           ),
-        ),
-        if (_history.isNotEmpty) ...[
-          _section('Received'),
-          for (final r in _history)
-            ListTile(
-              dense: true,
-              leading: Icon(
-                r.path.isEmpty ? Icons.content_paste : Icons.insert_drive_file,
-              ),
-              title: Text(r.name),
-              subtitle: Text(
-                'from ${r.peer} · ${TimeOfDay.fromDateTime(r.at).format(context)}',
-              ),
-              onTap: r.path.isEmpty ? null : () => _open(r.path),
-            ),
         ],
       ],
     );
+  }
+
+  Widget _empty(String title, String? sub) {
+    final s = Theme.of(context).colorScheme;
+    return Panel(
+      role: PanelRole.self,
+      child: Row(
+        children: [
+          TrayGlyph(
+            size: 48,
+            color: AdropTheme.tealBrand.withValues(alpha: 0.75),
+            stroke: 0.1,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
+                ),
+                if (sub != null)
+                  Text(
+                    sub,
+                    style: TextStyle(color: s.onSurfaceVariant, fontSize: 13.5),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    final noTarget = _target == null;
+    final canAttach = !noTarget && !_sending;
+    final width = MediaQuery.sizeOf(context).width;
+    final wide = width >= 700;
+    final twoCols = width >= 900;
+    final sendTo = <Widget>[
+      if (_daemonDown != null) ...[const SizedBox(height: 12), _daemonCard()],
+      if (_inTitle != null) ...[const SizedBox(height: 12), _receiveCard()],
+      const SectionTitle('Send to', tray: true),
+      if (_devicesLoaded && _devices.isEmpty)
+        _empty(
+          'No paired devices yet',
+          'Pair one below or with the QR button above.',
+        ),
+      for (final d in _devices) _deviceTile(d),
+    ];
+    final nearby = <Widget>[
+      if (_nearby.isNotEmpty || _devicesLoaded) _section('Nearby'),
+      if (_nearby.isEmpty && _devicesLoaded)
+        _empty('Nothing nearby', 'Devices on this network show up here.'),
+      if (_nearby.isNotEmpty) _nearbyList(),
+    ];
+    final attach = <Widget>[
+      _section('Attach'),
+      Row(
+        children: [
+          _attach(BrandKind.files, 'Files', canAttach ? _chooseFiles : null),
+          if (!desktop) ...[
+            const SizedBox(width: 8),
+            _attach(
+              BrandKind.gallery,
+              'Gallery',
+              canAttach ? _choosePhotos : null,
+            ),
+            const SizedBox(width: 8),
+            _attach(BrandKind.camera, 'Camera', canAttach ? _takePhoto : null),
+          ],
+          const SizedBox(width: 8),
+          _attach(BrandKind.folder, 'Folder', canAttach ? _chooseFolder : null),
+        ],
+      ),
+      if (noTarget)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            'Select a device first to attach files.',
+            style: TextStyle(fontSize: 13, color: s.onSurfaceVariant),
+          ),
+        ),
+      if (desktop)
+        _DropZone(
+          enabled: _target != null && !_sending,
+          tall: twoCols,
+          onFiles: (paths) => _stage(paths),
+        ),
+      if (_staged.isNotEmpty || _outLine.isNotEmpty || _outError != null) ...[
+        const SizedBox(height: 12),
+        _outCard(),
+      ],
+    ];
+    final textField = <Widget>[
+      _section('Clipboard'),
+      TextField(
+        controller: _text,
+        minLines: twoCols ? 3 : (_text.text.isEmpty ? 1 : 2),
+        maxLines: 6,
+        decoration: InputDecoration(
+          hintText: b.canSendOwnClipboard
+              ? 'Text, or empty for clipboard'
+              : 'Text to send',
+        ),
+      ),
+    ];
+    final received = <Widget>[
+      if (_history.isNotEmpty) ...[
+        _section('Received'),
+        for (final r in _history)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Panel(
+              onTap: r.path.isEmpty ? null : () => _open(r.path),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  IconTile(
+                    r.path.isEmpty ? BrandKind.clipboard : BrandKind.doc,
+                    size: 36,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          r.name,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        Text(
+                          'from ${r.peer} · ${TimeOfDay.fromDateTime(r.at).format(context)}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ];
+    const pad = EdgeInsets.fromLTRB(16, 4, 16, 24);
+    final Widget body = twoCols
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: ListView(padding: pad, children: [...sendTo, ...nearby]),
+              ),
+              Expanded(
+                // Send sits under the Clipboard it sends, in the same column.
+                child: ListView(
+                  padding: pad,
+                  children: [
+                    ...attach,
+                    ...textField,
+                    const SizedBox(height: 18),
+                    _sendButton(),
+                    ...received,
+                  ],
+                ),
+              ),
+            ],
+          )
+        : ListView(
+            padding: pad,
+            // Target, then what to send and Send itself in the first view;
+            // Nearby and Received follow.
+            children: [
+              ...sendTo,
+              ...attach,
+              ...textField,
+              ...nearby,
+              ...received,
+            ],
+          );
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('adrop'),
+      appBar: AdropBar(
+        logo: true,
         actions: [
           if (_queue.isNotEmpty)
-            IconButton(
-              tooltip: 'Waiting to send',
-              icon: Badge(
+            _barAction(
+              wide,
+              'Waiting to send',
+              'Queue',
+              Badge(
                 label: Text('${_queue.length}'),
-                child: const Icon(Icons.schedule_send),
+                child: const BrandIcon(BrandKind.queue),
               ),
-              onPressed: () => Navigator.push(
+              () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => QueuePage(backend: b)),
               ).then((_) => _refresh()),
             ),
-          IconButton(
-            tooltip: 'Pair a device',
-            icon: const Icon(Icons.qr_code),
-            onPressed: () => Navigator.push(
+          _barAction(
+            wide,
+            'Pair a device',
+            'Pair',
+            const BrandIcon(BrandKind.qr),
+            () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => PairPage(backend: b)),
             ).then((_) => _refresh()),
           ),
-          IconButton(
-            tooltip: 'Devices',
-            icon: const Icon(Icons.devices_other),
-            onPressed: () => Navigator.push(
+          _barAction(
+            wide,
+            'Devices',
+            'Devices',
+            const BrandIcon(BrandKind.devices),
+            () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => DevicesPage(backend: b)),
             ).then((_) => _refresh()),
           ),
           if (b is ChannelBackend)
-            IconButton(
-              tooltip: 'Settings',
-              icon: const Icon(Icons.settings),
-              onPressed: () => Navigator.push(
+            _barAction(
+              wide,
+              'Settings',
+              'Settings',
+              const BrandIcon(BrandKind.settings),
+              () => Navigator.push(
                 context,
                 MaterialPageRoute(
                   builder: (_) => SettingsPage(backend: b as ChannelBackend),
@@ -547,9 +769,176 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ),
         ],
       ),
-      body: body,
+      body: Column560(maxWidth: pageMaxWidth(context), child: body),
+      bottomNavigationBar: twoCols
+          ? null
+          : Container(
+              color: s.surface,
+              child: SafeArea(
+                top: false,
+                child: Column560(
+                  shrink: true,
+                  maxWidth: pageMaxWidth(context),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [_sendButton()],
+                    ),
+                  ),
+                ),
+              ),
+            ),
     );
   }
+
+  /// This PC advertising itself: a loopback host.
+  bool _isThisPc(NearbyDevice n) =>
+      n.addr.startsWith('127.0.0.1') ||
+      n.addr.startsWith('localhost') ||
+      n.addr.startsWith('[::1]');
+
+  /// Header action: icon plus a caption on a wide window, icon with a
+  /// tooltip on a narrow one. White on the teal bar.
+  Widget _barAction(
+    bool wide,
+    String tooltip,
+    String label,
+    Widget icon,
+    VoidCallback onTap,
+  ) => wide
+      ? Padding(
+          padding: const EdgeInsets.only(left: 4),
+          child: TextButton.icon(
+            onPressed: onTap,
+            icon: icon,
+            label: Text(label),
+            style: TextButton.styleFrom(
+              foregroundColor: Colors.white,
+              minimumSize: const Size(0, 40),
+            ),
+          ),
+        )
+      : IconButton(
+          tooltip: tooltip,
+          icon: icon,
+          color: Colors.white,
+          style: IconButton.styleFrom(foregroundColor: Colors.white),
+          onPressed: onTap,
+        );
+
+  /// The one primary action. Active: the icon's teal tile with the falling
+  /// arrow. Sending: the same tile with a spinner. Cannot act: a flat dim
+  /// slab, no gradient, no shadow, low-contrast text with the reason.
+  Widget _sendButton() {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final noTarget = _target == null;
+    final busy = _sending;
+    final lit = _canSend || busy;
+    final label = noTarget
+        ? 'Select a device first'
+        : busy
+        ? 'Sending ${_staged.length} item(s) to $_target…'
+        : _canSend
+        ? '$_sendLabel → $_target'
+        : _sendLabel;
+    final dimFill = dark ? const Color(0xFF0E3138) : const Color(0xFFCBDADD);
+    final dimInk = dark ? const Color(0xFF7FA8AE) : const Color(0xFF486066);
+    final fg = lit ? Colors.white : dimInk;
+    final radius = BorderRadius.circular(AdropTheme.rBig);
+    return Semantics(
+      button: true,
+      enabled: _canSend,
+      child: Container(
+        width: double.infinity,
+        constraints: BoxConstraints(minHeight: lit ? 62 : 52),
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          gradient: lit ? AdropTheme.brandGradient : null,
+          color: lit ? null : dimFill,
+          boxShadow: _canSend
+              ? [
+                  BoxShadow(
+                    color: AdropTheme.tealDeep.withValues(alpha: 0.35),
+                    blurRadius: 18,
+                    offset: const Offset(0, 7),
+                  ),
+                ]
+              : null,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: _canSend ? _send : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (busy)
+                    const Padding(
+                      padding: EdgeInsets.all(7),
+                      child: SizedBox(
+                        width: 26,
+                        height: 26,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 3.5,
+                          strokeCap: StrokeCap.round,
+                          color: Colors.white,
+                          backgroundColor: Color(0x44FFFFFF),
+                        ),
+                      ),
+                    )
+                  else
+                    TrayGlyph(
+                      size: lit ? 40 : 28,
+                      color: fg,
+                      stroke: 0.1,
+                      shadow: _canSend,
+                    ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      label,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: fg,
+                        fontWeight: lit ? FontWeight.w800 : FontWeight.w600,
+                        fontSize: lit ? 17 : 15,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _attach(BrandKind icon, String label, VoidCallback? onTap) => Expanded(
+    child: OutlinedButton(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 60),
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AdropTheme.rCard),
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          BrandIcon(icon, size: 26),
+          const SizedBox(height: 2),
+          Text(label, style: const TextStyle(fontSize: 13)),
+        ],
+      ),
+    ),
+  );
 
   Future<void> _open(String path) async {
     if (b is ChannelBackend) {
@@ -559,98 +948,278 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  Widget _section(String title) => Padding(
-    padding: const EdgeInsets.only(top: 20, bottom: 8),
-    child: Text(title, style: Theme.of(context).textTheme.titleSmall),
-  );
+  Widget _section(String title) => SectionTitle(title);
 
-  Widget _daemonCard() => Card(
+  Widget _daemonCard() => Panel(
     color: Theme.of(context).colorScheme.errorContainer,
-    child: ListTile(
-      leading: const Icon(Icons.power_off),
-      title: Text(_daemonDown!),
-      trailing: Platform.isAndroid
-          ? null
-          : FilledButton(
-              onPressed: _startDaemon,
-              child: const Text('Start daemon'),
-            ),
-    ),
-  );
-
-  Widget _receiveCard() => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(_inTitle!),
-          if (_inProgress != null) ...[
-            const SizedBox(height: 8),
-            LinearProgressIndicator(value: _inProgress),
-          ],
-        ],
-      ),
-    ),
-  );
-
-  Widget _dropZone() => Padding(
-    padding: const EdgeInsets.only(top: 12),
-    child: DropTarget(
-      onDragDone: (d) {
-        if (_target != null && !_sending) {
-          _stage(d.files.map((f) => f.path).toList());
-        }
-      },
-      child: Container(
-        height: 72,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          border: Border.all(
-            color: Theme.of(context).colorScheme.outlineVariant,
-          ),
-          borderRadius: BorderRadius.circular(12),
+    child: Row(
+      children: [
+        BrandIcon(
+          BrandKind.powerOff,
+          color: Theme.of(context).colorScheme.onErrorContainer,
         ),
-        child: const Text('Drop files here · Ctrl+V sends a copied path or the clipboard'),
-      ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Text(
+            _daemonDown!,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onErrorContainer,
+            ),
+          ),
+        ),
+        if (!Platform.isAndroid) ...[
+          const SizedBox(width: 8),
+          FilledButton(
+            onPressed: _startDaemon,
+            child: const Text('Start daemon'),
+          ),
+        ],
+      ],
     ),
   );
 
-  Widget _outCard() => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
+  Widget _receiveCard() => Panel(
+    selected: true,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(_inTitle!, style: Theme.of(context).textTheme.titleMedium),
+        if (_inProgress != null) ...[
+          const SizedBox(height: 10),
+          LinearProgressIndicator(value: _inProgress),
+        ],
+      ],
+    ),
+  );
+
+  Widget _outCard() => Panel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final p in _staged.take(5))
+          Text(
+            p.split('/').last,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        if (_staged.length > 5) Text('and ${_staged.length - 5} more'),
+        if (_sending)
+          const Padding(
+            padding: EdgeInsets.only(top: 10),
+            child: LinearProgressIndicator(),
+          ),
+        if (_outLine.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(_outLine, style: Theme.of(context).textTheme.bodySmall),
+          ),
+        if (_outError != null) _errorStrip(),
+      ],
+    ),
+  );
+
+  static String _shortErr(String e) {
+    var t = e.trim().split('\n').first;
+    t = t.replaceFirst(
+      RegExp(r'^(Exception|Bad state|StateError|PlatformException)[:(]\s*'),
+      '',
+    );
+    return t.length > 80 ? '${t.substring(0, 80)}…' : t;
+  }
+
+  /// A short failure line: icon, one reason, Retry; the full text is behind
+  /// Details. It sits with the staged files and leaves the text field alone.
+  Widget _errorStrip() {
+    final s = Theme.of(context).colorScheme;
+    final full = _outError!.trim();
+    final short = _shortErr(full);
+    final more = full != short;
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+      decoration: BoxDecoration(
+        color: s.errorContainer,
+        borderRadius: BorderRadius.circular(AdropTheme.rButton),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final p in _staged.take(5))
-            Text(p.split('/').last, overflow: TextOverflow.ellipsis),
-          if (_staged.length > 5) Text('and ${_staged.length - 5} more'),
-          if (_sending)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: LinearProgressIndicator(),
-            ),
-          if (_outLine.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(_outLine),
-            ),
-          if (_outError != null) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                _outError!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+          Row(
+            children: [
+              BrandIcon(BrandKind.alert, size: 22, color: s.onErrorContainer),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  short,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: s.onErrorContainer,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _sendStaged,
+                style: TextButton.styleFrom(
+                  foregroundColor: s.onErrorContainer,
+                ),
+                icon: const BrandIcon(BrandKind.refresh, size: 20),
+                label: const Text('Retry'),
+              ),
+            ],
+          ),
+          if (more)
+            InkWell(
+              onTap: () => setState(() => _errOpen = !_errOpen),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(32, 2, 8, 4),
+                child: Text(
+                  _errOpen ? 'Hide details' : 'Details',
+                  style: TextStyle(
+                    color: s.onErrorContainer,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
               ),
             ),
-            TextButton.icon(
-              onPressed: _sendStaged,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Retry'),
+          if (more && _errOpen)
+            Container(
+              constraints: const BoxConstraints(maxHeight: 110),
+              padding: const EdgeInsets.fromLTRB(32, 0, 12, 4),
+              child: SingleChildScrollView(
+                child: SelectableText(
+                  full,
+                  style: TextStyle(color: s.onErrorContainer, fontSize: 12.5),
+                ),
+              ),
             ),
-          ],
         ],
       ),
-    ),
+    );
+  }
+}
+
+/// The drop target: the icon's tray. While files are dragged over it the
+/// arrow falls into the tray, again and again.
+class _DropZone extends StatefulWidget {
+  const _DropZone({
+    required this.enabled,
+    required this.onFiles,
+    this.tall = false,
+  });
+  final bool enabled;
+  final bool tall;
+  final void Function(List<String>) onFiles;
+
+  @override
+  State<_DropZone> createState() => _DropZoneState();
+}
+
+class _DropZoneState extends State<_DropZone>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 700),
   );
+  bool _over = false;
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _hover(bool v) {
+    if (_over == v) return;
+    setState(() => _over = v);
+    if (v) {
+      _c.repeat(reverse: true);
+    } else {
+      _c.animateTo(0, duration: const Duration(milliseconds: 200));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    final dark = s.brightness == Brightness.dark;
+    final active = _over && widget.enabled;
+    Widget glyph(double size) => AnimatedBuilder(
+      animation: _c,
+      builder: (_, _) => TrayGlyph(
+        size: size,
+        color: AdropTheme.tealBrand,
+        stroke: 0.1,
+        drop: Curves.easeIn.transform(_c.value) * 0.1,
+      ),
+    );
+    List<Widget> label(bool center) => [
+      Text(
+        active ? 'Let go to send' : 'Drop files here',
+        textAlign: center ? TextAlign.center : null,
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      const SizedBox(height: 2),
+      Text(
+        'Ctrl+V sends a copied path or the clipboard',
+        textAlign: center ? TextAlign.center : null,
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: DropTarget(
+        onDragEntered: (_) => _hover(true),
+        onDragExited: (_) => _hover(false),
+        onDragDone: (d) {
+          _hover(false);
+          if (widget.enabled) {
+            widget.onFiles(d.files.map((f) => f.path).toList());
+          }
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          width: double.infinity,
+          constraints: BoxConstraints(minHeight: widget.tall ? 260 : 0),
+          padding: EdgeInsets.symmetric(
+            horizontal: 18,
+            vertical: widget.tall ? 24 : 14,
+          ),
+          decoration: BoxDecoration(
+            color: active
+                ? (dark ? const Color(0xFF0F4C57) : const Color(0xFFC3E3E7))
+                : AdropTheme.tealBrand.withValues(alpha: dark ? 0.16 : 0.12),
+            border: active
+                ? Border.all(color: AdropTheme.tealBrand, width: 2.5)
+                : null,
+            borderRadius: BorderRadius.circular(AdropTheme.rBig),
+          ),
+          child: widget.tall
+              ? Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    glyph(130),
+                    const SizedBox(height: 8),
+                    ...label(true),
+                  ],
+                )
+              : Row(
+                  children: [
+                    glyph(72),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: label(false),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
 }

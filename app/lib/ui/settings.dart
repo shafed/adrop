@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'theme.dart';
 import '../backend/channel_backend.dart';
 
 /// Phone settings. The features of PLAN.md steps 2–4 start switched off
@@ -40,21 +41,28 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Settings')),
-    body: ListView(
-      children: [
+    appBar: const AdropBar(title: 'Settings'),
+    body: PageBody(
+      main: [
         for (final e in _keys.entries)
-          SwitchListTile(
-            title: Text(e.value.$1),
-            subtitle: Text(e.value.$2),
-            value: _values[e.key] ?? false,
-            onChanged: (v) async {
-              await widget.backend.setSetting(e.key, v);
-              setState(() => _values[e.key] = v);
-            },
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Panel(
+              padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+              child: SwitchListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                title: Text(e.value.$1),
+                subtitle: Text(e.value.$2),
+                value: _values[e.key] ?? false,
+                onChanged: (v) async {
+                  await widget.backend.setSetting(e.key, v);
+                  setState(() => _values[e.key] = v);
+                },
+              ),
+            ),
           ),
         const Padding(
-          padding: EdgeInsets.all(16),
+          padding: EdgeInsets.all(8),
           child: Text('Changes to pairing and Reticulum restart the service.'),
         ),
       ],

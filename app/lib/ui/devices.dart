@@ -1,7 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../backend/backend.dart';
 import '../backend/models.dart';
+import 'pair.dart';
+import 'theme.dart';
 
 /// Paired devices: rename, revoke, ping over Reticulum.
 class DevicesPage extends StatefulWidget {
@@ -98,67 +102,154 @@ class _DevicesPageState extends State<DevicesPage> {
     if (ok == true) _do(() => widget.backend.revoke(d.fingerprint), 'Revoked');
   }
 
+  static String _fp(String f) => f.length >= 16 ? f.substring(0, 16) : f;
+
+  Widget _kv(BuildContext context, String k, String v) => Padding(
+    padding: const EdgeInsets.only(top: 6),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(k, style: Theme.of(context).textTheme.bodySmall),
+        SelectableText(v, style: Theme.of(context).textTheme.bodyMedium),
+      ],
+    ),
+  );
+
+  Widget _details(BuildContext context, List<(String, String)> rows) => Theme(
+    data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+    child: ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: const EdgeInsets.only(bottom: 4),
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+      dense: true,
+      title: const Text(
+        'Details',
+        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+      ),
+      children: [for (final r in rows) _kv(context, r.$1, r.$2)],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final s = _status;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Devices')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (s != null)
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.smartphone),
-                title: Text('This device: ${s.name}'),
-                subtitle: Text(
-                  [
-                    s.fingerprint.length >= 16
-                        ? s.fingerprint.substring(0, 16)
-                        : s.fingerprint,
-                    if (s.rnsAddr.isNotEmpty) 'Reticulum ${s.rnsAddr}',
-                    if (s.rnsHubs.isNotEmpty) 'hubs: ${s.rnsHubs.join(', ')}',
-                  ].join('\n'),
-                ),
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final thisDevice = <Widget>[
+      const SectionTitle('This device'),
+      if (s != null)
+        Panel(
+          role: PanelRole.plain,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  IconTile(
+                    Platform.isAndroid ? BrandKind.phone : BrandKind.monitor,
+                    filled: true,
+                    size: 44,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(child: Text(s.name, style: text.titleLarge)),
+                ],
               ),
-            ),
-          if (_line.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(_line),
-            ),
-          if (_devices.isEmpty) const Text('No paired devices.'),
-          for (final d in _devices)
-            Card(
-              child: ListTile(
-                title: Text(d.name),
-                subtitle: Text('${d.fingerprint.substring(0, 16)} · ${d.addr}'),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
+              _details(context, [
+                ('Fingerprint', _fp(s.fingerprint)),
+                if (s.rnsAddr.isNotEmpty) ('Reticulum address', s.rnsAddr),
+                if (s.rnsHubs.isNotEmpty) ('Hubs', s.rnsHubs.join('\n')),
+              ]),
+            ],
+          ),
+        ),
+      if (_line.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: StatusTag(_line, active: false),
+        ),
+    ];
+    final paired = <Widget>[
+      const SectionTitle('Paired'),
+      if (_devices.isEmpty)
+        Panel(
+          role: PanelRole.self,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  TrayGlyph(
+                    size: 64,
+                    color: AdropTheme.tealBrand.withValues(alpha: 0.8),
+                    stroke: 0.1,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'No paired devices yet. Pairing lets you send files and the clipboard between this device and another one.',
+                      style: TextStyle(color: scheme.onSurfaceVariant),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => PairPage(backend: widget.backend),
+                  ),
+                ).then((_) => _load()),
+                icon: const BrandIcon(BrandKind.qr),
+                label: const Text('Pair a device'),
+              ),
+            ],
+          ),
+        ),
+      for (final d in _devices)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(d.name, style: text.titleLarge),
+                const SizedBox(height: 2),
+                Text(d.addr, style: text.bodySmall),
+                _details(context, [('Fingerprint', _fp(d.fingerprint))]),
+                Wrap(
+                  spacing: 4,
                   children: [
                     if (s != null && s.rnsAddr.isNotEmpty)
-                      IconButton(
-                        tooltip: 'Ping over Reticulum',
-                        icon: const Icon(Icons.network_ping),
+                      TextButton.icon(
                         onPressed: () =>
                             _do(() => widget.backend.ping(d.fingerprint), ''),
+                        icon: const BrandIcon(BrandKind.nearby, size: 20),
+                        label: const Text('Ping'),
                       ),
-                    IconButton(
-                      tooltip: 'Rename',
-                      icon: const Icon(Icons.edit),
+                    TextButton.icon(
                       onPressed: () => _rename(d),
+                      icon: const BrandIcon(BrandKind.edit, size: 20),
+                      label: const Text('Rename'),
                     ),
-                    IconButton(
-                      tooltip: 'Revoke',
-                      icon: const Icon(Icons.delete),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: scheme.error,
+                      ),
                       onPressed: () => _revoke(d),
+                      icon: const BrandIcon(BrandKind.revoke, size: 20),
+                      label: const Text('Revoke'),
                     ),
                   ],
                 ),
-              ),
+              ],
             ),
-        ],
-      ),
+          ),
+        ),
+    ];
+    return Scaffold(
+      appBar: const AdropBar(title: 'Devices'),
+      body: PageBody(main: thisDevice, side: paired),
     );
   }
 }
