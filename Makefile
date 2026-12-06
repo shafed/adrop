@@ -10,7 +10,8 @@ APPS_DIR := $(HOME)/.local/share/applications
 
 .PHONY: all build build-daemon build-relay test vet race install relay-install \
         relay-uninstall uninstall clean dolphin-install dolphin-uninstall \
-        core-android app-linux app-android app-install app-uninstall windows
+        core-android app-linux app-android app-install app-uninstall windows \
+        windows-installer
 
 APP_DIR := $(HOME)/.local/lib/adrop-gui
 ICON_DIR := $(HOME)/.local/share/icons/hicolor
@@ -57,6 +58,13 @@ install: build
 windows:
 	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o dist/windows/adrop.exe ./cmd/adrop
 	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags=-H=windowsgui -o dist/windows/adrop-daemon.exe ./cmd/adrop
+
+# The Windows installer, dist/adrop-windows-setup.exe (NSIS, per user). The
+# window bundle comes from Windows (flutter build windows, or the
+# window-windows job of .github/workflows/release.yml):
+#   make windows-installer ADROP_WINDOW_WINDOWS=<dir with adrop-gui.exe>
+windows-installer:
+	ADROP_WINDOW_WINDOWS="$(ADROP_WINDOW_WINDOWS)" bash scripts/package-windows.sh "$$(bash scripts/version.sh)"
 
 # The Android app embeds the Go core (core/) through gomobile.
 core-android:
