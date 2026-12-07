@@ -23,11 +23,20 @@ class ChannelBackend implements Backend {
   Future<dynamic> _json(String method, [Object? args]) async =>
       jsonDecode(await _call<String>(method, args));
 
+  /// One platform listen shared by every caller, as the channel is. Each
+  /// receiveBroadcastStream() call takes the channel's message handler over,
+  /// and cancelling it leaves the channel with none, so a second listener
+  /// (a send's progress, the pairing page) would silence the home page.
+  static final Stream<AdropEvent> _shared = _events
+      .receiveBroadcastStream()
+      .map(
+        (raw) => AdropEvent.fromJson(
+          jsonDecode(raw as String) as Map<String, dynamic>,
+        ),
+      );
+
   @override
-  Stream<AdropEvent> events() => _events.receiveBroadcastStream().map(
-    (raw) =>
-        AdropEvent.fromJson(jsonDecode(raw as String) as Map<String, dynamic>),
-  );
+  Stream<AdropEvent> events() => _shared;
 
   @override
   Future<Status> status() async => Status.fromJson(await _json('status'));

@@ -1,0 +1,96 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:adrop_app/backend/channel_backend.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _core = MethodChannel('adrop/core');
+const _events = EventChannel('adrop/events');
+
+/// Stands in for MainActivity: one event sink at a time, as its StreamHandler
+/// keeps, and the core's answers to method calls.
+class FakeActivity {
+  FakeActivity(this.answer) {
+    final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    m.setMockStreamHandler(
+      _events,
+      MockStreamHandler.inline(
+        onListen: (_, sink) {
+          listens++;
+          this.sink = sink;
+        },
+        onCancel: (_) {
+          cancels++;
+          sink = null;
+        },
+      ),
+    );
+    m.setMockMethodCallHandler(_core, (call) async {
+      calls.add(call.method);
+      return answer(call);
+    });
+  }
+
+  final Future<Object?> Function(MethodCall) answer;
+  MockStreamHandlerEventSink? sink;
+  int listens = 0, cancels = 0;
+  final calls = <String>[];
+
+  void push(Map<String, Object?> event) => sink?.success(jsonEncode(event));
+
+  void stop() {
+    final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    m.setMockStreamHandler(_events, null);
+    m.setMockMethodCallHandler(_core, null);
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('ChannelBackend events', () {
+    late FakeActivity a;
+    tearDown(() => a.stop());
+
+    test('a send does not silence the home page listener', () async {
+      a = FakeActivity((call) async => '');
+      final b = ChannelBackend();
+      final home = <String>[];
+      final sub = b.events().listen((e) => home.add(e.kind));
+      await pumpEventQueue();
+      a.push({'kind': 'recv-start'});
+      await pumpEventQueue();
+
+      await b.sendFiles('pc', ['/x'], (_) {});
+      await pumpEventQueue();
+      a.push({'kind': 'pair-request'});
+      await pumpEventQueue();
+
+      expect(home, ['recv-start', 'pair-request']);
+      await sub.cancel();
+    });
+
+    test('send progress reaches the caller while home listens', () async {
+      final answered = Completer<Object?>();
+      a = FakeActivity((call) => answered.future);
+      final b = ChannelBackend();
+      final home = <String>[];
+      final sub = b.events().listen((e) => home.add(e.kind));
+      await pumpEventQueue();
+
+      final progress = <String>[];
+      final sent = b.sendFiles('pc', ['/x'], progress.add);
+      await pumpEventQueue();
+      a.push({'kind': 'send-progress', 'file': 'x 1/1'});
+      await pumpEventQueue();
+      answered.complete('');
+      await sent;
+
+      expect(progress, ['x 1/1']);
+      expect(home, ['send-progress']);
+      expect(a.listens, 1, reason: 'one platform listen for all listeners');
+      await sub.cancel();
+    });
+  });
+}
