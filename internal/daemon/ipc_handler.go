@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/shafed/adrop/internal/ipc"
+	"github.com/shafed/adrop/internal/version"
 )
 
 // handleIPC serves one CLI connection: read a Request, stream Responses.
@@ -43,6 +44,7 @@ func (d *Daemon) handleIPC(ctx context.Context, conn net.Conn) {
 			LastPeer:    lastPeerName,
 			RNSAddr:     rnsAddr,
 			RNSHubs:     rnsHubs,
+			Version:     version.Shown(version.Version),
 		}, Done: true})
 
 	case ipc.CmdPairShow:
@@ -205,6 +207,27 @@ func (d *Daemon) handleIPC(ctx context.Context, conn net.Conn) {
 			return
 		}
 		send(ipc.Response{Line: "dropped", Done: true})
+
+	case ipc.CmdUpdateCheck:
+		ctx, cancel := cancelOnDisconnect(ctx, conn)
+		defer cancel()
+		info, err := d.UpdateCheck(ctx)
+		if err != nil {
+			send(ipc.Response{Err: err.Error(), Done: true})
+			return
+		}
+		send(ipc.Response{Update: &info, Done: true})
+
+	case ipc.CmdUpdateDownload:
+		ctx, cancel := cancelOnDisconnect(ctx, conn)
+		defer cancel()
+		progress("downloading the update")
+		info, err := d.UpdateDownload(ctx)
+		if err != nil {
+			send(ipc.Response{Err: err.Error(), Done: true})
+			return
+		}
+		send(ipc.Response{Update: &info, Line: info.Path, Done: true})
 
 	case ipc.CmdSubscribe:
 		d.streamEvents(ctx, conn, send)

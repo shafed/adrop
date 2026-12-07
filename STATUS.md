@@ -152,6 +152,38 @@
   автозапуск, окно Flutter под Windows (собирается только на Windows),
   настоящий Windows.
 
+## Обновления
+
+- Только по просьбе пользователя: сама программа за обновлениями в сеть не
+  ходит. Выпуски — GitHub Releases публичного `shafed/adrop`; последний
+  описывает `releases/latest/download/latest.json` (`version`, `code`,
+  `date`, `files` с ключами `windows`, `android-arm64`: имя файла и
+  SHA-256). Имена файлов постоянные (`adrop-windows-setup.exe`,
+  `adrop-android-arm64.apk`, `adrop-linux-amd64.tar.gz`), чтобы ссылки
+  `releases/latest/download/<имя>` не устаревали.
+- Версия — из тегов `vX.Y.Z`: `scripts/version.sh` печатает `X.Y.Z`, после
+  тега — `X.Y.Z.rN.gHASH`, без тега — `0.0.0-dev.gHASH`. Сборки вписывают её
+  в `internal/version.Version` через `-ldflags -X` (Makefile,
+  `scripts/build-core.sh`, `ADROP_VERSION` переопределяет). Код версии —
+  X·10⁷ + Y·10⁵ + Z·10³ + min(N, 999); непонятная версия (dev) — 0, любой
+  выпуск новее. `adrop version`, `status` показывает версию демона.
+- `internal/update`: проверка (новее ли выпуск, есть ли файл для этой
+  платформы) и загрузка: имя и версия из latest.json — только
+  `^[A-Za-z0-9][A-Za-z0-9._+-]*$` без `..`, SHA-256 — 64 hex нижним
+  регистром, предел 512 МиБ; файл пишется в `<имя>.part` и получает своё имя
+  только после совпадения суммы, при любой ошибке `.part` удаляется.
+- ПК: IPC `update-check` (ответ `Update`: current, latest, newer,
+  installable, page) и `update-download` (только Windows: путь к сверенному
+  установщику в `Update.Path`, кэш `adrop/update`). Установщик запускает
+  клиент, не демон: `adrop update install` стартует его отдельно от консоли
+  с `/S /relaunch` и выходит. На Linux файла нет — ссылка на страницу
+  выпуска.
+- Телефон: `core.UpdateCheck()` (JSON) и `core.UpdateDownload(dir)` (путь к
+  APK) с платформой `android-arm64`; версию ядру даёт `build-core.sh`, ту же,
+  что APK.
+- Проверено тестами с httptest (без сети). Не проверено: настоящий выпуск
+  на GitHub, запуск установщика на Windows, установка APK на телефоне.
+
 ## Не проверено вживую
 
 - Шаги 2–5 на реальных устройствах. Проверено: два демона на одной машине

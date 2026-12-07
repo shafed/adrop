@@ -28,6 +28,11 @@ const (
 	CmdPing        Command = "ping"         // signed ping to a paired device over Reticulum
 	CmdQueue       Command = "queue"        // sends waiting for a channel
 	CmdUnqueue     Command = "unqueue"      // drop a waiting send (ID)
+
+	// Updates, only when the user asks (internal/update). The client, not
+	// the daemon, starts the downloaded installer.
+	CmdUpdateCheck    Command = "update-check"    // compare with the latest release
+	CmdUpdateDownload Command = "update-download" // Windows: download and verify the installer
 )
 
 // Event is a daemon->GUI push on a CmdSubscribe stream. Each Response on that
@@ -103,6 +108,10 @@ type Response struct {
 	// Nearby lists adrop devices seen on the LAN (nearby).
 	Nearby []NearbyInfo `json:"nearby,omitempty"`
 
+	// Update is the result of update-check, and of update-download with
+	// the installer's path.
+	Update *UpdateInfo `json:"update,omitempty"`
+
 	// Done marks the final response for a request.
 	Done bool `json:"done,omitempty"`
 
@@ -127,6 +136,17 @@ type StatusInfo struct {
 	LastPeer    string   `json:"last_peer,omitempty"` // name of last-used send target
 	RNSAddr     string   `json:"rns_addr,omitempty"`  // Reticulum address, when it is on
 	RNSHubs     []string `json:"rns_hubs,omitempty"`  // hubs that pass the measurement
+	Version     string   `json:"version,omitempty"`   // the daemon's build (internal/version)
+}
+
+// UpdateInfo is the latest release compared with the daemon's build.
+type UpdateInfo struct {
+	Current     string `json:"current"`        // the daemon's version
+	Latest      string `json:"latest"`         // the latest release
+	Newer       bool   `json:"newer"`          // the latest release is newer
+	Installable bool   `json:"installable"`    // newer, with an installer for this platform
+	Page        string `json:"page"`           // the release page (link-only platforms)
+	Path        string `json:"path,omitempty"` // update-download: the verified installer
 }
 
 // PairInfo is one tap pairing: the code both screens show and who is asking.

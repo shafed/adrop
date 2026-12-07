@@ -20,6 +20,7 @@ import (
 	"github.com/shafed/adrop/internal/ipc"
 	"github.com/shafed/adrop/internal/mdns"
 	"github.com/shafed/adrop/internal/transport"
+	"github.com/shafed/adrop/internal/update"
 )
 
 // DefaultPort is the TCP port the daemon listens on for peer connections.
@@ -79,6 +80,9 @@ type Daemon struct {
 
 	rnsFields
 
+	// updater checks and downloads updates (update-check, update-download).
+	updater update.Updater
+
 	// subscribers receive broadcast receive-events (GUI feed). Guarded by subMu.
 	subMu sync.Mutex
 	subs  map[chan ipc.Event]struct{}
@@ -117,6 +121,10 @@ type Options struct {
 	// the wl-clipboard-backed defaults are used.
 	ClipboardSet func(ctx context.Context, data []byte, mime string) error
 	ClipboardGet func(ctx context.Context, mime string) ([]byte, error)
+
+	// Updater replaces the default update.New for this OS (tests point it
+	// at a local release server).
+	Updater *update.Updater
 }
 
 // New constructs a Daemon from Options.
@@ -175,6 +183,11 @@ func New(opt Options) (*Daemon, error) {
 	d.iceSetups = make(map[string]chan direct.Msg)
 	d.queueKick = make(chan struct{}, 1)
 	d.clips = make(map[string]*clipParts)
+	if opt.Updater != nil {
+		d.updater = *opt.Updater
+	} else {
+		d.updater = update.New(updatePlatform())
+	}
 	if d.clipboardSet == nil {
 		d.clipboardSet = clipboard.Copy
 	}

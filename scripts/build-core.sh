@@ -16,7 +16,10 @@ fi
 mkdir -p app/android/app/libs
 # pion/ice reads network interfaces through github.com/wlynxg/anet (Android
 # 11+ hides them from net.Interfaces); anet reaches into the net package by
-# linkname, which Go refuses without -checklinkname=0.
-gomobile bind -trimpath -ldflags=-checklinkname=0 -target="${ADROP_ANDROID_TARGET:-android/arm64}" -androidapi 29 \
+# linkname, which Go refuses without -checklinkname=0. The core reports the
+# same version the APK gets as --build-name (scripts/version.sh, or
+# ADROP_VERSION), which the update check compares with the latest release.
+version=${ADROP_VERSION:-$(bash scripts/version.sh)}
+gomobile bind -trimpath -ldflags="-checklinkname=0 -X github.com/shafed/adrop/internal/version.Version=$version" -target="${ADROP_ANDROID_TARGET:-android/arm64}" -androidapi 29 \
   -javapkg com.adrop -o app/android/app/libs/core.aar ./core
 rm -f app/android/app/libs/core-sources.jar

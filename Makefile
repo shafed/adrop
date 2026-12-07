@@ -21,19 +21,24 @@ FLUTTER ?= $(shell command -v flutter 2>/dev/null || echo $(HOME)/.local/share/f
 
 all: build
 
+# The version every binary reports (`adrop version`, the update check):
+# scripts/version.sh, overridable with VERSION=... .
+VERSION ?= $(shell bash scripts/version.sh 2>/dev/null || echo dev)
+LDFLAGS := -X github.com/shafed/adrop/internal/version.Version=$(VERSION)
+
 # One static, CGO-free binary: the CLI, and the daemon the systemd unit runs
 # (installed a second time as adrop-daemon, the name the unit has always
 # used). The window is the Flutter app in app/ (app-linux).
 build:
-	CGO_ENABLED=0 go build -o $(BINARY) ./cmd/adrop
+	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o $(BINARY) ./cmd/adrop
 
 build-daemon:
-	CGO_ENABLED=0 go build -o $(DAEMON_BINARY) ./cmd/adrop
+	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o $(DAEMON_BINARY) ./cmd/adrop
 
 # build-relay produces the FCM wake relay. Optional: it only matters if you use
 # FCM wake, and it needs a Firebase service-account key at run time.
 build-relay:
-	CGO_ENABLED=0 go build -o $(RELAY_BINARY) ./cmd/adrop-relay
+	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o $(RELAY_BINARY) ./cmd/adrop-relay
 
 test:
 	go test ./...
@@ -55,8 +60,8 @@ install: build
 # Windows: the CLI, and the daemon built without a console window (for
 # `adrop autostart on`). The window is `flutter build windows` on Windows.
 windows:
-	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o dist/windows/adrop.exe ./cmd/adrop
-	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags=-H=windowsgui -o dist/windows/adrop-daemon.exe ./cmd/adrop
+	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o dist/windows/adrop.exe ./cmd/adrop
+	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags "-H=windowsgui $(LDFLAGS)" -o dist/windows/adrop-daemon.exe ./cmd/adrop
 
 # The Android app embeds the Go core (core/) through gomobile.
 core-android:

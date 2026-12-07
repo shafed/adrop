@@ -58,6 +58,9 @@ func runStatus(_ []string) error {
 			if s.LastPeer != "" {
 				fmt.Printf("last peer:   %s\n", s.LastPeer)
 			}
+			if s.Version != "" {
+				fmt.Printf("version:     %s\n", s.Version)
+			}
 			if s.RNSAddr != "" {
 				fmt.Printf("reticulum:   %s\n", s.RNSAddr)
 				fmt.Printf("hubs:        %s\n", strings.Join(s.RNSHubs, ", "))
