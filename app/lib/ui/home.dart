@@ -79,6 +79,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(_onKey);
     _events?.cancel();
+    _retry?.cancel();
     _poll?.cancel();
     _text.dispose();
     super.dispose();
@@ -97,16 +98,29 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (shared.isNotEmpty) _stage(shared, sendNow: false);
   }
 
+  /// Listens to the daemon's events; a stream that fails or ends is tried
+  /// again in 3 s, once per failure (an error also ends it: cancelOnError,
+  /// so onDone does not schedule a second retry), and never after dispose.
   void _subscribe() {
+    _retry?.cancel();
+    if (!mounted) return;
     _events?.cancel();
     _events = b.events().listen(
       _onEvent,
       onError: (Object e) {
-        setState(() => _daemonDown = '$e');
-        Future.delayed(const Duration(seconds: 3), _subscribe);
+        if (mounted) setState(() => _daemonDown = '$e');
+        _resubscribe();
       },
-      onDone: () => Future.delayed(const Duration(seconds: 3), _subscribe),
+      onDone: _resubscribe,
+      cancelOnError: true,
     );
+  }
+
+  Timer? _retry;
+
+  void _resubscribe() {
+    _retry?.cancel();
+    if (mounted) _retry = Timer(const Duration(seconds: 3), _subscribe);
   }
 
   Future<void> _refresh() async {

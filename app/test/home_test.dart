@@ -157,4 +157,19 @@ void main() {
     expect(b.texts, isEmpty, reason: 'the text went without the files');
     await unmount(t);
   });
+
+  testWidgets('a failing event stream is retried once per failure', (t) async {
+    final b = HomeFake(eventsFail: true);
+    await pump(t, b);
+    expect(b.subscribes, 1);
+    await t.pump(const Duration(seconds: 3));
+    expect(b.subscribes, 2);
+    await t.pump(const Duration(seconds: 3));
+    expect(b.subscribes, 3);
+
+    await t.pumpWidget(const SizedBox());
+    final atDispose = b.subscribes;
+    await t.pump(const Duration(seconds: 10));
+    expect(b.subscribes, atDispose, reason: 'no subscription after dispose');
+  });
 }
