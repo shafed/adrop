@@ -17,6 +17,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/shafed/adrop/internal/config"
@@ -44,6 +45,9 @@ type Node struct {
 	d      *daemon.Daemon
 	p      Platform
 	cancel context.CancelFunc
+
+	pairMu    sync.Mutex
+	closePair func() // closes the QR window OpenPairWindow opened last
 }
 
 // Options configure Start. TapPair and Reticulum switch the features of
@@ -151,7 +155,22 @@ func (n *Node) PairingURI() (string, error) { return n.d.PairingURI() }
 // OpenPairWindow lets the next unknown device that scans this device's QR
 // pair with it, for ttlSeconds.
 func (n *Node) OpenPairWindow(ttlSeconds int) {
-	n.d.OpenPairWindow("", "", time.Duration(ttlSeconds)*time.Second)
+	closeWin := n.d.OpenPairWindow("", "", time.Duration(ttlSeconds)*time.Second)
+	n.pairMu.Lock()
+	n.closePair = closeWin
+	n.pairMu.Unlock()
+}
+
+// ClosePairWindow ends the window OpenPairWindow opened, when the QR is no
+// longer shown, as `adrop pair show` ends it with its connection.
+func (n *Node) ClosePairWindow() {
+	n.pairMu.Lock()
+	closeWin := n.closePair
+	n.closePair = nil
+	n.pairMu.Unlock()
+	if closeWin != nil {
+		closeWin()
+	}
 }
 
 // Pair trusts the device behind a scanned "adrop://pair?d=..." URI and

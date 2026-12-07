@@ -32,48 +32,35 @@ class _DevicesPageState extends State<DevicesPage> {
     try {
       final d = await widget.backend.devices();
       final s = await widget.backend.status();
+      if (!mounted) return;
       setState(() {
         _devices = d;
         _status = s;
       });
     } catch (e) {
-      setState(() => _line = '$e');
+      if (mounted) setState(() => _line = '$e');
     }
   }
 
   Future<void> _do(Future<Object?> Function() f, String ok) async {
+    String line;
     try {
       final r = await f();
-      setState(() => _line = r is String && r.isNotEmpty ? r : ok);
+      line = r is String && r.isNotEmpty ? r : ok;
     } catch (e) {
-      setState(() => _line = '$e');
+      line = '$e';
     }
+    if (!mounted) return;
+    setState(() => _line = line);
     _load();
   }
 
   Future<void> _rename(Device d) async {
-    final c = TextEditingController(text: d.name);
     final name = await showDialog<String>(
       context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Rename'),
-        content: TextField(
-          controller: c,
-          autofocus: true,
-          onSubmitted: (v) => Navigator.pop(context, v),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, c.text),
-            child: const Text('Rename'),
-          ),
-        ],
-      ),
+      builder: (_) => _RenameDialog(name: d.name),
     );
+    if (!mounted) return;
     if (name != null && name.trim().isNotEmpty) {
       _do(() => widget.backend.rename(d.fingerprint, name.trim()), 'Renamed');
     }
@@ -252,4 +239,45 @@ class _DevicesPageState extends State<DevicesPage> {
       body: PageBody(main: thisDevice, side: paired),
     );
   }
+}
+
+/// The new name for a device; owns its text controller, so it is disposed
+/// once the dialog has finished closing.
+class _RenameDialog extends StatefulWidget {
+  const _RenameDialog({required this.name});
+
+  final String name;
+
+  @override
+  State<_RenameDialog> createState() => _RenameDialogState();
+}
+
+class _RenameDialogState extends State<_RenameDialog> {
+  late final _c = TextEditingController(text: widget.name);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Rename'),
+    content: TextField(
+      controller: _c,
+      autofocus: true,
+      onSubmitted: (v) => Navigator.pop(context, v),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, _c.text),
+        child: const Text('Rename'),
+      ),
+    ],
+  );
 }

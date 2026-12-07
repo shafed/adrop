@@ -37,7 +37,7 @@ func runAutostart(args []string) error {
 	if d := filepath.Join(filepath.Dir(self), "adrop-daemon.exe"); fileExists(d) {
 		exe = d
 	}
-	if err := k.SetStringValue("adrop", fmt.Sprintf("%q daemon", exe)); err != nil {
+	if err := k.SetStringValue("adrop", autostartCommand(exe)); err != nil {
 		return err
 	}
 	fmt.Printf("adrop starts at login: %s daemon\n", exe)

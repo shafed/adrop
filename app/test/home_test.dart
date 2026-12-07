@@ -1,0 +1,203 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:adrop_app/backend/backend.dart';
+import 'package:adrop_app/backend/models.dart';
+import 'package:adrop_app/ui/home.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// A daemon stand-in for HomePage: one paired device, sends that finish when
+/// the test says, events the test pushes.
+class HomeFake implements Backend {
+  HomeFake({this.eventsFail = false});
+
+  final bool eventsFail;
+  int subscribes = 0;
+  StreamController<AdropEvent>? live;
+  final sends = <List<String>>[];
+  final sendDone = <Completer<String>>[];
+  final texts = <String?>[];
+  final confirms = <(String, bool)>[];
+
+  @override
+  Stream<AdropEvent> events() {
+    subscribes++;
+    if (eventsFail) return Stream.error(Exception('The daemon stopped.'));
+    live = StreamController<AdropEvent>();
+    return live!.stream;
+  }
+
+  @override
+  Future<List<Device>> devices() async => [Device('pc', 'f' * 64, '')];
+  @override
+  Future<List<NearbyDevice>> nearby() async => [];
+  @override
+  Future<List<QueueItem>> queue() async => [];
+
+  @override
+  Future<String> sendFiles(
+    String target,
+    List<String> paths,
+    void Function(String) progress,
+  ) {
+    sends.add(paths);
+    final c = Completer<String>();
+    sendDone.add(c);
+    return c.future;
+  }
+
+  @override
+  Future<String> sendText(String target, String? text) async {
+    texts.add(text);
+    return 'clipboard sent';
+  }
+
+  @override
+  Future<void> confirmPair(String id, bool ok) async => confirms.add((id, ok));
+
+  @override
+  bool get canSendOwnClipboard => true;
+
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+AdropEvent pairRequest() => AdropEvent.fromJson({
+  'kind': 'pair-request',
+  'pair': {
+    'id': 'p1',
+    'name': 'tablet',
+    'fingerprint': 'a' * 64,
+    'code': '123456',
+  },
+});
+
+void main() {
+  late Directory tmp;
+  String? clipboard;
+
+  setUp(() {
+    tmp = Directory.systemTemp.createTempSync('adrop-home');
+    clipboard = null;
+  });
+  tearDown(() => tmp.deleteSync(recursive: true));
+
+  String file(String name) {
+    final f = File('${tmp.path}/$name')..writeAsStringSync(name);
+    return f.path;
+  }
+
+  Future<void> pump(WidgetTester t, Backend b) async {
+    t.view.physicalSize = const Size(1200, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async =>
+          call.method == 'Clipboard.getData' ? {'text': clipboard} : null,
+    );
+    await t.pumpWidget(MaterialApp(home: HomePage(backend: b)));
+    await t.pump();
+  }
+
+  Future<void> unmount(WidgetTester t) async {
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 10));
+  }
+
+  Future<void> paste(WidgetTester t, String path) async {
+    clipboard = path;
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyV);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pump();
+  }
+
+  testWidgets('a batch staged during a send is sent after it', (t) async {
+    final b = HomeFake();
+    await pump(t, b);
+    final a = file('a.txt'), c = file('b.txt');
+
+    await paste(t, a);
+    expect(b.sends, [
+      [a],
+    ]);
+    await paste(t, c);
+    b.sendDone[0].complete('');
+    await t.pump();
+    await t.pump();
+
+    expect(b.sends, [
+      [a],
+      [c],
+    ], reason: 'the second batch must not be marked sent unsent');
+    b.sendDone[1].complete('');
+    await t.pump();
+    expect(find.text('Sent 1 item(s) to pc'), findsOneWidget);
+    await unmount(t);
+  });
+
+  testWidgets('a failed file send keeps the typed text', (t) async {
+    final b = HomeFake();
+    await pump(t, b);
+    final a = file('a.txt');
+    await paste(t, a);
+    b.sendDone[0].completeError(Exception('refused'));
+    await t.pump();
+
+    await t.enterText(find.byType(TextField), 'note');
+    await t.pump();
+    await t.tap(find.text('Send files and text → pc'));
+    await t.pump();
+    b.sendDone[1].completeError(Exception('refused again'));
+    await t.pump();
+    await t.pump();
+    expect(b.texts, isEmpty, reason: 'the text went without the files');
+    await unmount(t);
+  });
+
+  testWidgets('a failing event stream is retried once per failure', (t) async {
+    final b = HomeFake(eventsFail: true);
+    await pump(t, b);
+    expect(b.subscribes, 1);
+    await t.pump(const Duration(seconds: 3));
+    expect(b.subscribes, 2);
+    await t.pump(const Duration(seconds: 3));
+    expect(b.subscribes, 3);
+
+    await t.pumpWidget(const SizedBox());
+    final atDispose = b.subscribes;
+    await t.pump(const Duration(seconds: 10));
+    expect(b.subscribes, atDispose, reason: 'no subscription after dispose');
+  });
+
+  testWidgets('Esc does not decline a pairing request', (t) async {
+    final b = HomeFake();
+    await pump(t, b);
+    b.live!.add(pairRequest());
+    await t.pumpAndSettle();
+    expect(find.text('Pair with tablet?'), findsOneWidget);
+
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.text('Pair with tablet?'), findsOneWidget);
+    expect(b.confirms, isEmpty);
+    await unmount(t);
+  });
+
+  testWidgets('Esc still goes back from a page', (t) async {
+    final b = HomeFake();
+    await pump(t, b);
+    final nav = t.state<NavigatorState>(find.byType(Navigator));
+    nav.push(MaterialPageRoute<void>(builder: (_) => const Text('inner page')));
+    await t.pumpAndSettle();
+    expect(find.text('inner page'), findsOneWidget);
+
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.text('inner page'), findsNothing);
+    await unmount(t);
+  });
+}

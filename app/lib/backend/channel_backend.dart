@@ -23,11 +23,20 @@ class ChannelBackend implements Backend {
   Future<dynamic> _json(String method, [Object? args]) async =>
       jsonDecode(await _call<String>(method, args));
 
+  /// One platform listen shared by every caller, as the channel is. Each
+  /// receiveBroadcastStream() call takes the channel's message handler over,
+  /// and cancelling it leaves the channel with none, so a second listener
+  /// (a send's progress, the pairing page) would silence the home page.
+  static final Stream<AdropEvent> _shared = _events
+      .receiveBroadcastStream()
+      .map(
+        (raw) => AdropEvent.fromJson(
+          jsonDecode(raw as String) as Map<String, dynamic>,
+        ),
+      );
+
   @override
-  Stream<AdropEvent> events() => _events.receiveBroadcastStream().map(
-    (raw) =>
-        AdropEvent.fromJson(jsonDecode(raw as String) as Map<String, dynamic>),
-  );
+  Stream<AdropEvent> events() => _shared;
 
   @override
   Future<Status> status() async => Status.fromJson(await _json('status'));
@@ -132,22 +141,37 @@ class ChannelBackend implements Backend {
   Future<void> open(String path) => _call('open', path);
 }
 
+/// The QR window the core opens for 'showPairing' lasts while the page shows
+/// the code: close() ends it with 'hidePairing', as `adrop pair show` ends it
+/// with its connection. Kotlin runs calls on a thread pool, so 'hidePairing'
+/// goes only after 'showPairing' has answered, or it could run first.
 class _ChannelPairSession implements PairSession {
-  _ChannelPairSession(ChannelBackend b) {
+  _ChannelPairSession(this._b) {
     () async {
       try {
-        _lines.add(await b._call<String>('showPairing'));
-        _sub = b.events().where((e) => e.kind == 'paired').listen((e) {
-          _lines.add('paired with ${e.peer}');
+        final uri = await _b._call<String>('showPairing');
+        _opened = true;
+        // The page may have been left while the core answered.
+        if (_lines.isClosed) {
+          _hide();
+          return;
+        }
+        _lines.add(uri);
+        _sub = _b.events().where((e) => e.kind == 'paired').listen((e) {
+          if (!_lines.isClosed) _lines.add('paired with ${e.peer}');
         });
       } catch (e) {
-        _lines.addError(e);
+        if (!_lines.isClosed) _lines.addError(e);
       }
     }();
   }
 
+  final ChannelBackend _b;
   final _lines = StreamController<String>();
   StreamSubscription<AdropEvent>? _sub;
+  bool _opened = false;
+
+  void _hide() => _b._call<void>('hidePairing').catchError((_) {});
 
   @override
   Stream<String> get lines => _lines.stream;
@@ -155,6 +179,8 @@ class _ChannelPairSession implements PairSession {
   @override
   void close() {
     _sub?.cancel();
-    if (!_lines.isClosed) _lines.close();
+    if (_lines.isClosed) return;
+    _lines.close();
+    if (_opened) _hide();
   }
 }

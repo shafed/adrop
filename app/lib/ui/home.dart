@@ -12,6 +12,7 @@ import '../backend/channel_backend.dart';
 import '../backend/models.dart';
 import 'devices.dart';
 import 'pair.dart';
+import 'paths.dart';
 import 'queue.dart';
 import 'settings.dart';
 import 'theme.dart';
@@ -79,6 +80,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(_onKey);
     _events?.cancel();
+    _retry?.cancel();
     _poll?.cancel();
     _text.dispose();
     super.dispose();
@@ -97,16 +99,29 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (shared.isNotEmpty) _stage(shared, sendNow: false);
   }
 
+  /// Listens to the daemon's events; a stream that fails or ends is tried
+  /// again in 3 s, once per failure (an error also ends it: cancelOnError,
+  /// so onDone does not schedule a second retry), and never after dispose.
   void _subscribe() {
+    _retry?.cancel();
+    if (!mounted) return;
     _events?.cancel();
     _events = b.events().listen(
       _onEvent,
       onError: (Object e) {
-        setState(() => _daemonDown = '$e');
-        Future.delayed(const Duration(seconds: 3), _subscribe);
+        if (mounted) setState(() => _daemonDown = '$e');
+        _resubscribe();
       },
-      onDone: () => Future.delayed(const Duration(seconds: 3), _subscribe),
+      onDone: _resubscribe,
+      cancelOnError: true,
     );
+  }
+
+  Timer? _retry;
+
+  void _resubscribe() {
+    _retry?.cancel();
+    if (mounted) _retry = Timer(const Duration(seconds: 3), _subscribe);
   }
 
   Future<void> _refresh() async {
@@ -200,6 +215,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     setState(() {
       _staged = paths;
       _sentStaged = false;
+      _sendNext = false;
       _outError = null;
       _errOpen = false;
       _outLine = '';
@@ -207,30 +223,56 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (sendNow) _sendStaged();
   }
 
-  Future<void> _sendStaged() async {
+  /// A batch staged to go at once while another was being sent: it goes when
+  /// that send ends.
+  bool _sendNext = false;
+
+  /// Sends the staged batch; true when it went (or was queued). A batch
+  /// staged meanwhile replaces it on screen and is not marked sent by it.
+  Future<bool> _sendStaged() async {
     final target = _target;
-    if (target == null || _staged.isEmpty || _sending) return;
+    final batch = _staged;
+    if (target == null || batch.isEmpty) return false;
+    if (_sending) {
+      _sendNext = true;
+      return false;
+    }
     setState(() {
       _sending = true;
       _outError = null;
       _outLine = 'Connecting to $target…';
     });
+    var ok = false;
     try {
-      final queued = await b.sendFiles(target, _staged, (line) {
+      final queued = await b.sendFiles(target, batch, (line) {
         if (mounted) setState(() => _outLine = line);
       });
-      setState(
-        () => _outLine = queued.isEmpty
-            ? 'Sent ${_staged.length} item(s) to $target'
-            : 'Queued: $queued',
-      );
-      _sentStaged = true;
+      ok = true;
+      if (!mounted) return ok;
+      if (identical(_staged, batch)) {
+        setState(() {
+          _outLine = queued.isEmpty
+              ? 'Sent ${batch.length} item(s) to $target'
+              : 'Queued: $queued';
+          _sentStaged = true;
+        });
+      }
       if (queued.isNotEmpty) _refresh();
     } catch (e) {
-      setState(() => _outError = '$e');
+      if (!mounted) return ok;
+      if (identical(_staged, batch)) {
+        setState(() => _outError = '$e');
+      } else {
+        _toast('Sending ${batch.length} item(s) failed: $e');
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+    if (mounted && _sendNext) {
+      _sendNext = false;
+      if (!_sentStaged) _sendStaged();
+    }
+    return ok;
   }
 
   Future<void> _chooseFiles() async {
@@ -265,10 +307,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// window this replaces.
   bool _onKey(KeyEvent e) {
     // Esc goes back from the pairing, devices and queue pages, as it closed
-    // those dialogs in the window this replaces.
+    // those dialogs in the window this replaces. Dialogs on top are left to
+    // themselves: a pairing request must be answered, not declined by Esc.
     if (e is KeyDownEvent &&
         e.logicalKey == LogicalKeyboardKey.escape &&
         ModalRoute.of(context)?.isCurrent != true) {
+      Route<dynamic>? top;
+      Navigator.of(context).popUntil((r) {
+        top = r; // the predicate holds at once: this only reads the top
+        return true;
+      });
+      if (top is! PageRoute) return false;
       Navigator.of(context).maybePop();
       return true;
     }
@@ -324,7 +373,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _send() async {
     final hasText = _text.text.isNotEmpty;
     final hadFiles = _hasStaged;
-    if (hadFiles) await _sendStaged();
+    // The text goes with the files: not when they failed.
+    if (hadFiles && !await _sendStaged()) return;
     if (hasText || (!hadFiles && b.canSendOwnClipboard)) {
       await _sendTextOrClipboard(_text.text);
     }
@@ -384,12 +434,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _refresh();
   }
 
+  /// On Windows the daemon is started detached: it runs for good, so waiting
+  /// for it to exit (Process.run) would never end. It is looked for where
+  /// the installer puts it, not only on PATH.
   Future<void> _startDaemon() async {
-    final r = Platform.isWindows
-        ? await Process.run('adrop-daemon.exe', ['daemon'], runInShell: true)
-        : await Process.run('systemctl', ['--user', 'start', 'adrop']);
-    if (r.exitCode != 0) _toast('systemctl: ${r.stderr}');
+    try {
+      if (Platform.isWindows) {
+        final exe = daemonExe(
+          Platform.resolvedExecutable,
+          (p) => File(p).existsSync(),
+        );
+        await Process.start(exe, ['daemon'], mode: ProcessStartMode.detached);
+      } else {
+        final r = await Process.run('systemctl', ['--user', 'start', 'adrop']);
+        if (r.exitCode != 0) _toast('systemctl: ${'${r.stderr}'.trim()}');
+      }
+    } on ProcessException catch (e) {
+      _toast('Could not start the daemon: ${e.executable}: ${e.message}');
+    }
     await Future.delayed(const Duration(seconds: 1));
+    if (!mounted) return;
     _refresh();
     _subscribe();
   }
@@ -755,17 +819,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ).then((_) => _refresh()),
           ),
           _barAction(
-              wide,
-              'Settings',
-              'Settings',
-              const BrandIcon(BrandKind.settings),
-              () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => SettingsPage(backend: b),
-                ),
-              ),
+            wide,
+            'Settings',
+            'Settings',
+            const BrandIcon(BrandKind.settings),
+            () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => SettingsPage(backend: b)),
             ),
+          ),
         ],
       ),
       body: Column560(maxWidth: pageMaxWidth(context), child: body),
@@ -943,7 +1005,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (b is ChannelBackend) {
       await (b as ChannelBackend).open(path);
     } else {
-      await Process.run(Platform.isWindows ? 'explorer' : 'xdg-open', [path]);
+      try {
+        await Process.run(Platform.isWindows ? 'explorer' : 'xdg-open', [path]);
+      } on ProcessException catch (e) {
+        _toast('Could not open $path: ${e.message}');
+      }
     }
   }
 
@@ -997,7 +1063,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       children: [
         for (final p in _staged.take(5))
           Text(
-            p.split('/').last,
+            fileName(p),
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
