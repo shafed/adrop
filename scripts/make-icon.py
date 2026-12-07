@@ -4,7 +4,9 @@
 Usage: python3 scripts/make-icon.py OUTDIR
 Then copy OUTDIR/android/mipmap-*/ic_launcher.png and drawable-*/ic_notification.png
 into app/android/app/src/main/res/
-and OUTDIR/linux/*.png, icon-512.png into packaging/icons/.
+and OUTDIR/linux/*.png, icon-512.png into packaging/icons/,
+OUTDIR/windows/adrop.ico into packaging/windows/ (the installer and its
+Start Menu shortcut).
 """
 import math
 import os
@@ -98,8 +100,17 @@ def main():
         save(img, sz, f"android/mipmap-{name}/ic_launcher.png")
     save(img, 256, "linux/adrop-256.png")
     save(img, 128, "linux/adrop-128.png")
+    windows_icon(img)
     preview(img)
     notification(img)
+
+
+def windows_icon(img):
+    """The Windows icon: every size Explorer asks for, PNG-compressed."""
+    path = os.path.join(OUT, "windows/adrop.ico")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    img.resize((256, 256), Image.LANCZOS).save(
+        path, sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])
 
 
 def notification(img):
