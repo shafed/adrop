@@ -41,6 +41,10 @@ class ChannelBackend implements Backend {
   @override
   Future<Status> status() async => Status.fromJson(await _json('status'));
 
+  /// The installed APK's versionName (PackageInfo).
+  @override
+  Future<String> version() async => await _call<String?>('version') ?? '';
+
   @override
   Future<List<Device>> devices() async =>
       listOf(await _json('devices'), Device.fromJson);

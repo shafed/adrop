@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:adrop_app/backend/backend.dart';
 import 'package:adrop_app/backend/channel_backend.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -158,6 +159,29 @@ void main() {
       uri.complete('adrop://pair?d=x');
       await pumpEventQueue();
       expect(a.calls, ['showPairing', 'hidePairing']);
+    });
+  });
+
+  group('ChannelBackend version', () {
+    late FakeActivity a;
+    tearDown(() => a.stop());
+
+    test('asks the activity for the APK version', () async {
+      a = FakeActivity(
+        (call) async => call.method == 'version' ? '0.3.1' : null,
+      );
+      expect(await ChannelBackend().version(), '0.3.1');
+      expect(a.calls, ['version']);
+    });
+
+    test('a refused call becomes a BackendException with its code', () async {
+      a = FakeActivity(
+        (call) async => throw PlatformException(code: 'core', message: 'no'),
+      );
+      await expectLater(
+        ChannelBackend().version(),
+        throwsA(isA<BackendException>().having((e) => e.code, 'code', 'core')),
+      );
     });
   });
 }

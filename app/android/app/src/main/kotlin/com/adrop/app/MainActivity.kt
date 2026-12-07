@@ -140,6 +140,7 @@ class MainActivity : FlutterActivity() {
                 try {
                     val value: Any? = when (call.method) {
                         "status" -> Core.require().status()
+                        "version" -> versionName()
                         "devices" -> Core.require().devices()
                         "nearby" -> Core.require().nearby()
                         "rename" -> Core.require().rename(call.argument<String>("target"), call.argument<String>("name")).let { null }
@@ -242,6 +243,17 @@ class MainActivity : FlutterActivity() {
         }
         walk(rootId, root)
         return root.path
+    }
+
+    /** The installed APK's versionName: what the release called it. */
+    private fun versionName(): String {
+        val info = if (Build.VERSION.SDK_INT >= 33) {
+            packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0)
+        }
+        return info.versionName ?: ""
     }
 
     private fun restartCore() {

@@ -122,6 +122,10 @@ class IpcBackend implements Backend {
       Status.fromJson((await _call({'cmd': 'status'}))['status'] ?? {});
 
   @override
+  Future<String> version() async =>
+      ((await _call({'cmd': 'status'}))['status']?['version'] ?? '') as String;
+
+  @override
   Future<List<Device>> devices() async =>
       listOf((await _call({'cmd': 'devices'}))['devices'], Device.fromJson);
 

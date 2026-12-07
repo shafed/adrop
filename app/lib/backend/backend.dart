@@ -15,6 +15,10 @@ abstract class Backend {
   Stream<AdropEvent> events();
 
   Future<Status> status();
+
+  /// This build's version, without a leading v: the daemon's on the PC (it
+  /// and the window are one release), the installed APK's on the phone.
+  Future<String> version();
   Future<List<Device>> devices();
   Future<List<NearbyDevice>> nearby();
   Future<void> rename(String target, String name);

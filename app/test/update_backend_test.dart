@@ -83,6 +83,36 @@ void main() {
     });
   });
 
+  group('IpcBackend version', () {
+    late FakeDaemon daemon;
+    tearDown(() => daemon.stop());
+
+    test('reads the version from the daemon status', () async {
+      daemon = await FakeDaemon.start(
+        (req) => [
+          {
+            'status': {'name': 'pc', 'version': '0.3.1'},
+            'done': true,
+          },
+        ],
+      );
+      expect(await IpcBackend(socket: daemon.socket).version(), '0.3.1');
+      expect(daemon.requests.single, {'cmd': 'status'});
+    });
+
+    test('an older daemon without one gives an empty version', () async {
+      daemon = await FakeDaemon.start(
+        (req) => [
+          {
+            'status': {'name': 'pc'},
+            'done': true,
+          },
+        ],
+      );
+      expect(await IpcBackend(socket: daemon.socket).version(), '');
+    });
+  });
+
   group('IpcBackend updates', () {
     late FakeDaemon daemon;
     tearDown(() => daemon.stop());
