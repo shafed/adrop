@@ -200,9 +200,7 @@ func TestInboundTapPairingsAreCapped(t *testing.T) {
 		defer conn.Close()
 		if err := proto.WriteControl(conn, proto.Header{
 			Type: proto.TypePairRequest, Version: proto.ProtocolVersion, Name: "x",
-		}); err != nil && i < maxInboundTapPairs {
-			// Past the cap the daemon may already have hung up on us,
-			// so a failed write there is the expected refusal.
+		}); err != nil {
 			t.Fatalf("request %d: %v", i, err)
 		}
 	}
