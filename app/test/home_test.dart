@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:adrop_app/backend/backend.dart';
 import 'package:adrop_app/backend/models.dart';
 import 'package:adrop_app/ui/home.dart';
+import 'package:adrop_app/ui/share.dart';
+import 'package:adrop_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,6 +37,8 @@ class HomeFake implements Backend {
   Future<List<NearbyDevice>> nearby() async => [];
   @override
   Future<List<QueueItem>> queue() async => [];
+  @override
+  Future<String> version() async => '0.3.1';
 
   @override
   Future<String> sendFiles(
@@ -198,6 +202,20 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pumpAndSettle();
     expect(find.text('inner page'), findsNothing);
+    await unmount(t);
+  });
+
+  testWidgets('the Share action opens the Share page', (t) async {
+    final b = HomeFake();
+    await pump(t, b);
+    final share = find.byWidgetPredicate(
+      (w) => w is BrandIcon && w.kind == BrandKind.share,
+    );
+    expect(share, findsOneWidget);
+    await t.tap(share);
+    await t.pumpAndSettle();
+    expect(find.byType(SharePage), findsOneWidget);
+    expect(find.text('Version 0.3.1'), findsOneWidget);
     await unmount(t);
   });
 }

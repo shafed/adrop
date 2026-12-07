@@ -397,9 +397,15 @@ class AdropBar extends StatelessWidget implements PreferredSizeWidget {
                     const SizedBox(width: 16),
                   Expanded(
                     child: logo
+                        // A phone's narrow bar with every action shrinks
+                        // the logo rather than overflowing.
                         ? const Align(
                             alignment: Alignment.centerLeft,
-                            child: AdropMark(),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: AdropMark(),
+                            ),
                           )
                         : Align(
                             alignment: Alignment.centerLeft,

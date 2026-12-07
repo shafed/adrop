@@ -15,6 +15,7 @@ import 'pair.dart';
 import 'paths.dart';
 import 'queue.dart';
 import 'settings.dart';
+import 'share.dart';
 import 'theme.dart';
 
 /// The one screen: where to send, what to send, what came in.
@@ -817,6 +818,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               context,
               MaterialPageRoute(builder: (_) => DevicesPage(backend: b)),
             ).then((_) => _refresh()),
+          ),
+          _barAction(
+            wide,
+            'Share adrop',
+            'Share',
+            const BrandIcon(BrandKind.share),
+            () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => SharePage(backend: b)),
+            ),
           ),
           _barAction(
             wide,
