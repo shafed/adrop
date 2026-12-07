@@ -204,6 +204,15 @@ func (d *Daemon) awaitAnswers(ctx context.Context, conn net.Conn, p *pendingPair
 		case ok := <-decide:
 			decide = nil // one answer per pairing
 			if err := proto.WriteControl(conn, proto.Header{Type: proto.TypePairConfirm, OK: ok}); err != nil {
+				// The other side may have declined and hung up just before:
+				// its answer, not the broken pipe, is what the user needs.
+				select {
+				case rok := <-remote:
+					if !rok {
+						return config.Device{}, errPeerDeclined
+					}
+				case <-time.After(time.Second):
+				}
 				return config.Device{}, err
 			}
 			if !ok {
