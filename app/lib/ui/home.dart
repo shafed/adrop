@@ -754,8 +754,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               MaterialPageRoute(builder: (_) => DevicesPage(backend: b)),
             ).then((_) => _refresh()),
           ),
-          if (b is ChannelBackend)
-            _barAction(
+          _barAction(
               wide,
               'Settings',
               'Settings',
@@ -763,7 +762,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               () => Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => SettingsPage(backend: b as ChannelBackend),
+                  builder: (_) => SettingsPage(backend: b),
                 ),
               ),
             ),

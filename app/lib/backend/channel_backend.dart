@@ -16,7 +16,7 @@ class ChannelBackend implements Backend {
     try {
       return await _calls.invokeMethod<T>(method, args) as T;
     } on PlatformException catch (e) {
-      throw BackendException(e.message ?? e.code);
+      throw BackendException(e.message ?? e.code, code: e.code);
     }
   }
 
@@ -99,6 +99,17 @@ class ChannelBackend implements Backend {
   @override
   Future<String> ping(String target) async =>
       'pong in ${await _call<String>('ping', target)}';
+
+  @override
+  Future<UpdateInfo> updateCheck() async =>
+      UpdateInfo.fromJson(await _json('updateCheck'));
+
+  /// The core downloads the APK, Kotlin hands it to PackageInstaller and
+  /// answers when the system has: "install-permission" when the app may not
+  /// install apps yet (Android's setting for it is opened), "update-cancelled"
+  /// when the user declined.
+  @override
+  Future<void> updateInstall() => _call('updateInstall');
 
   @override
   bool get canSendOwnClipboard => false;

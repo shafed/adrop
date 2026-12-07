@@ -8,6 +8,24 @@ import 'models.dart';
 /// The daemon's IPC (internal/ipc): newline-delimited JSON over the Unix
 /// socket; a request, then responses until one has "done".
 class IpcBackend implements Backend {
+  /// [socket] overrides the daemon's socket path and [launchInstaller] what
+  /// is done with a downloaded installer (tests).
+  IpcBackend({this.socket, this.launchInstaller = _startInstaller});
+
+  final String? socket;
+
+  /// Starts the downloaded installer; the default runs it silently (Windows)
+  /// and closes this window, which the installer replaces and starts again.
+  final Future<void> Function(String path) launchInstaller;
+
+  static Future<void> _startInstaller(String path) async {
+    await Process.start(path, [
+      '/S',
+      '/relaunch',
+    ], mode: ProcessStartMode.detached);
+    exit(0);
+  }
+
   static String get socketPath {
     final env = Platform.environment;
     return env['ADROP_SOCKET'] ??
@@ -25,7 +43,7 @@ class IpcBackend implements Backend {
 
   Future<Socket> _connect() async {
     try {
-      if (Platform.isWindows) {
+      if (Platform.isWindows && socket == null) {
         final ep = jsonDecode(
           await File(endpointFile).readAsString(),
         ) as Map<String, dynamic>;
@@ -39,7 +57,7 @@ class IpcBackend implements Backend {
         return s;
       }
       return await Socket.connect(
-        InternetAddress(socketPath, type: InternetAddressType.unix),
+        InternetAddress(socket ?? socketPath, type: InternetAddressType.unix),
         0,
       );
     } on IOException {
@@ -170,6 +188,24 @@ class IpcBackend implements Backend {
   @override
   Future<String> ping(String target) async =>
       (await _call({'cmd': 'ping', 'target': target}))['line'] ?? '';
+
+  @override
+  Future<UpdateInfo> updateCheck() async => UpdateInfo.fromJson(
+    (await _call({'cmd': 'update-check'}))['update'] ?? {},
+  );
+
+  /// The daemon downloads and verifies the installer (Windows only; it
+  /// refuses elsewhere), the window starts it: the daemon is one of the
+  /// files the installer replaces.
+  @override
+  Future<void> updateInstall() async {
+    final r = await _call({'cmd': 'update-download'});
+    final path = (r['update']?['path'] ?? '') as String;
+    if (path.isEmpty) {
+      throw BackendException('The daemon did not return the installer.');
+    }
+    await launchInstaller(path);
+  }
 
   @override
   bool get canSendOwnClipboard => true;

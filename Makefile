@@ -26,6 +26,11 @@ all: build
 # scripts/version.sh, overridable with VERSION=... .
 VERSION ?= $(shell bash scripts/version.sh 2>/dev/null || echo dev)
 LDFLAGS := -X github.com/shafed/adrop/internal/version.Version=$(VERSION)
+# The app carries the same version: --build-name is VERSION, --build-number
+# its version code (at least 1; the APK's versionCode, which Android compares
+# on an update). Evaluated only by the app targets.
+BUILD_NUMBER = $(shell go run ./internal/version/buildnumber '$(VERSION)')
+APP_VERSION = --build-name='$(VERSION)' --build-number=$(BUILD_NUMBER)
 
 # One static, CGO-free binary: the CLI, and the daemon the systemd unit runs
 # (installed a second time as adrop-daemon, the name the unit has always
@@ -78,16 +83,16 @@ release-dry-run:
 
 # The Android app embeds the Go core (core/) through gomobile.
 core-android:
-	bash scripts/build-core.sh
+	ADROP_VERSION='$(VERSION)' bash scripts/build-core.sh
 
 # The APK carries the ABI the core was built for (scripts/build-core.sh:
 # android/arm64 unless ADROP_ANDROID_TARGET says otherwise).
 app-android: core-android
-	cd app && $(FLUTTER) build apk --release --target-platform android-arm64
+	cd app && $(FLUTTER) build apk --release --target-platform android-arm64 $(APP_VERSION)
 
 # The window: a client of the daemon over its Unix socket, like the CLI.
 app-linux:
-	cd app && $(FLUTTER) build linux --release
+	cd app && $(FLUTTER) build linux --release $(APP_VERSION)
 
 # app-install puts the window bundle in $(APP_DIR), adrop-gui on PATH (a bare
 # `adrop` runs it), the icon in the user's icon theme and an app-menu entry.
