@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -51,9 +52,43 @@ func TestFolderTransfer(t *testing.T) {
 	}
 }
 
+// ':' and '\' are ordinary characters in Linux and Android names. A folder
+// holding such a file is sent whole; the receiver keeps the names where they
+// are legal and maps them on Windows.
+func TestFolderWithColonAndBackslash(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a, b := newTestDaemon(t, ctx, "sender"), newTestDaemon(t, ctx, "receiver")
+	pair(t, a, b)
+	source := filepath.Join(t.TempDir(), "photos")
+	names := []string{"IMG 12:30.jpg", `back\slash.txt`, "12:30/inner.txt"}
+	if err := os.MkdirAll(filepath.Join(source, "12:30"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range names {
+		if err := os.WriteFile(filepath.Join(source, n), []byte(n), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := a.d.SendFiles(ctx, b.store.Fingerprint(), []string{source}, nil); err != nil {
+		t.Fatalf("folder send: %v", err)
+	}
+	for _, n := range names {
+		got, err := os.ReadFile(filepath.Join(b.download, "photos", n))
+		if err != nil || string(got) != n {
+			t.Fatalf("%s: %q %v", n, got, err)
+		}
+	}
+}
+
 func TestDirectoryPathSafety(t *testing.T) {
 	d := &Daemon{downloadDir: t.TempDir()}
-	for _, path := range []string{"", ".", "..", "../escape", "/absolute", "a/../b", "a//b", "C:/drive", `a\b`, "a/"} {
+	unsafe := []string{"", ".", "..", "../escape", "/absolute", "a/../b", "a//b", "a/"}
+	if runtime.GOOS == "windows" {
+		// Legal name characters elsewhere, a drive and a separator here.
+		unsafe = append(unsafe, "C:/drive", `a\b`)
+	}
+	for _, path := range unsafe {
 		if err := d.createDirectory(path); err == nil {
 			t.Errorf("accepted %q", path)
 		}

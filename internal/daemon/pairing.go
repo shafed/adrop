@@ -135,14 +135,18 @@ func (d *Daemon) closePairWindow(ps *pairSession) {
 
 // tryCompletePairing records a peer that connected during an open pairing
 // window. Returns true if this connection completed a pairing.
+//
+// The window is checked, used and cleared under pairMu in one step, so of
+// several connections racing into the same window only the first is trusted.
 func (d *Daemon) tryCompletePairing(fp, name, advertisedAddr string, remote net.Addr) bool {
 	d.pairMu.Lock()
 	ps := d.pairWindow
-	d.pairMu.Unlock()
 	if ps == nil || (ps.expectFingerprint != "" && ps.expectFingerprint != fp) {
+		d.pairMu.Unlock()
 		return false
 	}
 	if _, already := d.store.IsTrusted(fp); already {
+		d.pairMu.Unlock()
 		return false
 	}
 	addr := d.resolvePeerAddr(advertisedAddr, remote)
@@ -153,10 +157,13 @@ func (d *Daemon) tryCompletePairing(fp, name, advertisedAddr string, remote net.
 		PairedAt:    time.Now(),
 	}
 	if err := d.store.AddDevice(dev); err != nil {
+		d.pairMu.Unlock()
 		d.logger.Printf("pairing: save device: %v", err)
 		return false
 	}
-	ps.paired = name
+	ps.paired = name // read only after done is closed below
+	d.pairWindow = nil
+	d.pairMu.Unlock()
 	d.closePairWindow(ps)
 	return true
 }

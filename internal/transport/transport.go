@@ -144,9 +144,17 @@ func dialTLS(dial func(dialControl) (net.Conn, error)) (net.Conn, error) {
 	return conn, err
 }
 
-// DialTimeout is Dial giving up on the TCP connect after timeout (0: the
-// system's own, about two minutes for a host that does not answer).
+// dialLimit bounds a Dial without its own timeout, TCP connect and TLS
+// handshake together: a peer that accepts the connection and then says
+// nothing must not hold the caller for good.
+var dialLimit = 30 * time.Second
+
+// DialTimeout is Dial giving up after timeout, TCP connect and TLS handshake
+// together (0: dialLimit).
 func DialTimeout(addr string, cert tls.Certificate, verify PeerVerifier, timeout time.Duration) (*tls.Conn, string, error) {
+	if timeout <= 0 {
+		timeout = dialLimit
+	}
 	cfg := pinnedTLSConfig(cert, verify, false, false)
 	raw, err := dialTLS(func(control dialControl) (net.Conn, error) {
 		return tls.DialWithDialer(&net.Dialer{Timeout: timeout, Control: control}, "tcp", addr, cfg)

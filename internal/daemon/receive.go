@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
+	"unicode/utf8"
 
 	"github.com/shafed/adrop/internal/ipc"
 	"github.com/shafed/adrop/internal/notify"
@@ -29,10 +31,16 @@ func (d *Daemon) handlePeer(ctx context.Context, raw net.Conn) {
 		d.logger.Printf("peer: non-TLS connection")
 		return
 	}
+	// A host that connects and stays silent must not hold this goroutine
+	// and its socket: the handshake gets peerTimeout.
+	if d.peerTimeout > 0 {
+		_ = conn.SetDeadline(time.Now().Add(d.peerTimeout))
+	}
 	if err := conn.Handshake(); err != nil {
 		d.logger.Printf("peer handshake: %v", err)
 		return
 	}
+	_ = conn.SetDeadline(time.Time{})
 	fp, err := peerFP(conn)
 	if err != nil {
 		d.logger.Printf("peer fingerprint: %v", err)
@@ -50,8 +58,13 @@ func (d *Daemon) handlePeer(ctx context.Context, raw net.Conn) {
 // (lan=false, where the source address says nothing about the peer's LAN
 // address and is not stored).
 func (d *Daemon) servePeer(ctx context.Context, conn net.Conn, fp string, lan bool) {
-	// Hello exchange: read their hello, send ours.
+	// Hello exchange: read their hello, send ours. The Hello comes right
+	// after connecting; a peer that does not send it is dropped.
+	if d.peerTimeout > 0 {
+		_ = conn.SetReadDeadline(time.Now().Add(d.peerTimeout))
+	}
 	hello, err := proto.ReadHeader(conn)
+	_ = conn.SetReadDeadline(time.Time{})
 	if err != nil || hello.Type != proto.TypeHello {
 		d.logger.Printf("peer: expected hello, got %v (%v)", hello.Type, err)
 		return
@@ -156,13 +169,23 @@ func (d *Daemon) receiveClipboard(ctx context.Context, conn net.Conn, peerName s
 	}
 	_ = proto.WriteControl(conn, proto.Header{Type: proto.TypeAck, OK: true})
 
-	preview := strings.TrimSpace(string(buf))
-	if len(preview) > 60 {
-		preview = preview[:60] + "…"
-	}
-	_ = notify.Send(ctx, "Clipboard from "+peerName, preview)
+	_ = notify.Send(ctx, "Clipboard from "+peerName, clipPreview(buf))
 	d.logger.Printf("clipboard set from %s (%d bytes)", peerName, len(buf))
 	return nil
+}
+
+// clipPreview is the notification text for a received clipboard: at most 60
+// bytes, cut on a rune boundary so a multi-byte character is never split.
+func clipPreview(buf []byte) string {
+	preview := strings.TrimSpace(string(buf))
+	if len(preview) <= 60 {
+		return preview
+	}
+	cut := 60
+	for cut > 0 && !utf8.RuneStart(preview[cut]) {
+		cut--
+	}
+	return preview[:cut] + "…"
 }
 
 func (d *Daemon) receiveFiles(ctx context.Context, conn net.Conn, peerName string, manifest []proto.FileMeta, resume bool) error {
@@ -272,7 +295,10 @@ func (d *Daemon) receiveFilesWithProgress(ctx context.Context, conn net.Conn, pe
 				err = fmt.Errorf("invalid directory entry")
 			}
 			if err == nil {
-				err = d.createDirectory(meta.RelPath)
+				var rel string
+				if rel, err = localRelPath(meta.RelPath); err == nil {
+					err = d.createDirectory(rel)
+				}
 			}
 			if err != nil {
 				_ = proto.WriteControl(conn, proto.Header{Type: proto.TypeAck, FileIndex: hdr.FileIndex, Error: err.Error()})
@@ -339,11 +365,11 @@ type fileSlot struct {
 func (d *Daemon) reserveSlot(meta proto.FileMeta) (*fileSlot, error) {
 	name := sanitizeName(meta.Name)
 	if meta.RelPath != "" {
-		if !validRelPath(meta.RelPath) {
-			return nil, fmt.Errorf("unsafe rel_path %q", meta.RelPath)
+		rel, err := localRelPath(meta.RelPath)
+		if err != nil {
+			return nil, err
 		}
-		clean := filepath.FromSlash(meta.RelPath)
-		name = clean
+		name = filepath.FromSlash(rel)
 	}
 
 	d.slotMu.Lock()
@@ -484,16 +510,51 @@ func (d *Daemon) receiveOneFile(conn net.Conn, meta proto.FileMeta, slot *fileSl
 				removePart(tmp)
 				return "", fmt.Errorf("sha256 mismatch")
 			}
-			if err := os.Rename(tmp, dest); err != nil {
+			final, err := d.placeFile(tmp, dest)
+			if err != nil {
 				removePart(tmp)
 				return "", err
 			}
 			_ = os.Remove(partMetaPath(tmp))
-			return dest, nil
+			return final, nil
 		default:
 			discard()
 			return "", fmt.Errorf("unexpected %s during file body", hdr.Type)
 		}
+	}
+}
+
+// placeFile moves a finished .adrop-part to dest without replacing a file
+// that appeared there during the transfer (SPEC §7: never overwrite): such a
+// file makes it take the next free name. It returns the final path.
+//
+// A hard link fails atomically when the name is taken. Where the file system
+// has no hard links (FAT, some Android storage) it falls back to checking
+// first and renaming, which leaves only a short window.
+func (d *Daemon) placeFile(tmp, dest string) (string, error) {
+	for {
+		err := os.Link(tmp, dest)
+		if err == nil {
+			_ = os.Remove(tmp)
+			return dest, nil
+		}
+		if !os.IsExist(err) {
+			if exists(dest) {
+				err = os.ErrExist
+			} else if err = os.Rename(tmp, dest); err == nil {
+				return dest, nil
+			}
+		}
+		if !os.IsExist(err) && !exists(dest) {
+			return "", err
+		}
+		d.slotMu.Lock()
+		next := uniquePathExcept(filepath.Dir(dest), filepath.Base(dest), func(candidate string) bool {
+			_, claimed := d.slots[candidate+partSuffix]
+			return claimed
+		})
+		d.slotMu.Unlock()
+		dest = next
 	}
 }
 
@@ -505,9 +566,12 @@ func baseNames(paths []string) []string {
 	return out
 }
 
-// validRelPath accepts portable relative paths only; never normalize away traversal.
+// validRelPath accepts slash-separated relative paths without traversal;
+// never normalize it away. ':' and '\' are ordinary characters in Linux and
+// Android names, so they pass here: a Windows receiver maps them (localRelPath)
+// and createDirectory still checks the result is local to this system.
 func validRelPath(p string) bool {
-	if p == "" || strings.ContainsAny(p, "\\:\x00") {
+	if p == "" || strings.ContainsRune(p, 0) {
 		return false
 	}
 	for _, part := range strings.Split(p, "/") {
@@ -519,7 +583,7 @@ func validRelPath(p string) bool {
 }
 
 func (d *Daemon) createDirectory(rel string) error {
-	if !validRelPath(rel) {
+	if !validRelPath(rel) || !filepath.IsLocal(filepath.FromSlash(rel)) {
 		return fmt.Errorf("unsafe directory path %q", rel)
 	}
 	// os.Root confines filesystem operations even if a symlink changes concurrently.

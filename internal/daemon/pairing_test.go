@@ -2,7 +2,10 @@ package daemon
 
 import (
 	"context"
+	"fmt"
 	"net"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -286,5 +289,39 @@ func TestRefreshAdvertiseAddrRespectsExplicitOverride(t *testing.T) {
 
 	if got := d.advertiseAddr(); got != "127.0.0.1:"+itoa(DefaultPort) {
 		t.Fatalf("refreshAdvertiseAddr changed an explicit override: got %q", got)
+	}
+}
+
+// One QR pairing window admits one stranger: connections racing into the same
+// window must not all be trusted.
+func TestPairWindowAdmitsOnePeer(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a := newTestDaemon(t, ctx, "a")
+	closeWin := a.d.OpenPairWindow("", "", time.Minute)
+	defer closeWin()
+
+	const n = 16
+	var wg sync.WaitGroup
+	var admitted atomic.Int32
+	start := make(chan struct{})
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			fp := fmt.Sprintf("%064x", i+1)
+			if a.d.tryCompletePairing(fp, fmt.Sprintf("p%d", i), "", fakeAddr("192.168.0.2:4000")) {
+				admitted.Add(1)
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	if got := admitted.Load(); got != 1 {
+		t.Fatalf("one pairing window admitted %d peers, want 1", got)
+	}
+	if got := len(a.store.Devices()); got != 1 {
+		t.Fatalf("store holds %d devices, want 1", got)
 	}
 }
