@@ -1,7 +1,8 @@
 name: release
 
 # Builds the PC files of one adrop release from one commit: the Windows
-# installer (adrop-windows-setup.exe) and the Linux CLI
+# installer (adrop-windows-setup.exe), the Arch package
+# (adrop-arch-x86_64.pkg.tar.zst) and the Linux CLI
 # (adrop-linux-amd64.tar.gz). Publishes NOTHING: scripts/publish.sh on the
 # owner's machine downloads this run's artifact, adds the Android APK it
 # builds locally, writes latest.json and makes the GitHub release.
@@ -63,9 +64,56 @@ jobs:
           path: app/build/windows/x64/runner/Release
           if-no-files-found: error
 
-  # The Windows installer and the Linux tarball.
+  # The Arch package: makepkg on Arch, as on the owner's machine
+  # (scripts/package-arch.sh, which also checks the package). makepkg refuses
+  # to run as root, so it runs as a user of its own.
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: packages
+        # depends and makedepends of packaging/arch/PKGBUILD: makepkg does not
+        # build without them. unzip, xz, which: flutter-action.
+        run: >-
+          pacman -Syu --noconfirm --needed git go clang cmake ninja pkgconf patchelf
+          gtk3 wl-clipboard libnotify avahi xdg-utils polkit unzip xz jq which
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          # scripts/version.sh counts from the tag; makepkg clones this
+          # repository, tags included.
+          fetch-depth: 0
+      - name: flutter version
+        id: flutter
+        run: echo "version=$(tr -d '[:space:]' < .flutter-version)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ steps.flutter.outputs.version }}
+          channel: stable
+      - name: makepkg
+        run: |
+          useradd -m builder
+          root=$(dirname "$(dirname "$(command -v flutter)")")
+          chown -R builder "$GITHUB_WORKSPACE" "$root"
+          # The commit of the tag: the package is built from it, not from the
+          # working tree.
+          commit=$(git -c safe.directory='*' rev-parse HEAD)
+          # flutter-action puts PUB_CACHE in root's home.
+          su builder -c "export PUB_CACHE=/home/builder/.pub-cache HOME=/home/builder &&
+            git config --global --add safe.directory '*' &&
+            cd '$GITHUB_WORKSPACE' &&
+            ADROP_FLUTTER='$root/bin/flutter' scripts/package-arch.sh $commit"
+          ls -l dist/adrop-arch-x86_64.pkg.tar.zst
+      - uses: actions/upload-artifact@v4
+        with:
+          name: adrop-arch
+          path: dist/adrop-arch-x86_64.pkg.tar.zst
+          if-no-files-found: error
+
+  # The Windows installer and the Linux tarball; collects the Arch package
+  # into the one artifact scripts/publish.sh downloads.
   package:
-    needs: window-windows
+    needs: [window-windows, arch]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -130,13 +178,17 @@ jobs:
             -o "$RUNNER_TEMP/linux/adrop" ./cmd/adrop
           tar -C "$RUNNER_TEMP/linux" -czf dist/adrop-linux-amd64.tar.gz adrop
           tar -tzvf dist/adrop-linux-amd64.tar.gz
+      - uses: actions/download-artifact@v4
+        with:
+          name: adrop-arch
+          path: ${{ runner.temp }}/arch
       - name: collect
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           out=$RUNNER_TEMP/release
           mkdir -p "$out"
-          cp dist/adrop-windows-setup.exe dist/adrop-linux-amd64.tar.gz "$out/"
+          cp dist/adrop-windows-setup.exe dist/adrop-linux-amd64.tar.gz "$RUNNER_TEMP/arch/adrop-arch-x86_64.pkg.tar.zst" "$out/"
           # scripts/publish.sh checks that this is the build of its tag.
           printf '%s\n%s\n' "$VERSION" "$(git rev-parse HEAD)" > "$out/BUILD"
           ls -l "$out"

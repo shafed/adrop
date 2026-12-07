@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os/exec"
 	"syscall"
 
@@ -21,4 +22,10 @@ var startInstaller = func(path string) error {
 		return err
 	}
 	return cmd.Process.Release()
+}
+
+// installPackage: the Arch package is installed on Linux only (updateInstall
+// never asks for it here).
+var installPackage = func(string) error {
+	return errors.New("the Arch package installs on Linux only")
 }

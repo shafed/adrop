@@ -19,8 +19,8 @@ Future<bool> openReleasePage(String url) async {
 }
 
 /// The update row: one tap compares this build with the latest release;
-/// when a newer one is out the same row installs it (Windows, Android) or
-/// opens its page (Linux, which has no installer). Only on a tap — the
+/// when a newer one is out the same row installs it (Windows, Android, the
+/// Arch package) or opens its page (any other Linux install). Only on a tap — the
 /// program never goes to the network for an update by itself.
 class UpdateTile extends StatefulWidget {
   const UpdateTile({

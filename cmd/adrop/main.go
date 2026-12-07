@@ -14,7 +14,7 @@
 //	adrop revoke <name|fp>            remove a trusted device
 //	adrop send [<peer>] <files...>    send files (peer optional, uses last-used)
 //	adrop clip [<peer>] [text]        push clipboard (peer optional, uses last-used)
-//	adrop update [install]            check for (Windows: install) a new release
+//	adrop update [install]            check for (Windows, Arch package: install) a new release
 //	adrop version                     print this build's version
 //
 // The window (adrop-gui) and the CLI both talk to the daemon over a
@@ -111,7 +111,7 @@ Usage:
   adrop send [<peer>] <file...>  send files to a peer (peer optional after first send)
   adrop clip [<peer>] [text]    push clipboard to a peer (peer optional after first send)
   adrop update                  check for a new release (only when asked)
-  adrop update install          Windows: download, verify and run its installer
+  adrop update install          Windows, Arch package: download, verify and install it
   adrop version                 print this build's version
 
 Environment:

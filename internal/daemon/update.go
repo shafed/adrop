@@ -3,7 +3,6 @@ package daemon
 import (
 	"context"
 	"fmt"
-	"runtime"
 	"time"
 
 	"github.com/shafed/adrop/internal/ipc"
@@ -15,14 +14,16 @@ import (
 // client's connection and the updater's own client timeout.
 const checkTimeout = 30 * time.Second
 
-// updatePlatform is this OS's key in latest.json "files": an installer exists
-// for Windows only; elsewhere the key matches nothing and the check offers the
-// release page.
-func updatePlatform() string {
-	if runtime.GOOS == "windows" {
-		return update.Windows
-	}
-	return runtime.GOOS
+// updatePlatform is this machine's key in latest.json "files"
+// (update.Host.Platform): Windows, Arch for the daemon of the Arch package,
+// else the OS name, which matches no file — the check offers the release
+// page.
+func updatePlatform() string { return update.ThisHost().Platform() }
+
+// downloads reports whether the client installs what the daemon downloads
+// for platform: the Windows installer, the Arch package.
+func downloads(platform string) bool {
+	return platform == update.Windows || platform == update.Arch
 }
 
 // UpdateCheck compares the daemon's build with the latest release. It goes
@@ -37,11 +38,12 @@ func (d *Daemon) UpdateCheck(ctx context.Context) (ipc.UpdateInfo, error) {
 	return updateInfo(r), nil
 }
 
-// UpdateDownload downloads and verifies the Windows installer of the latest
-// release and returns its path; the client starts it. Other platforms have
-// no installer to download.
+// UpdateDownload downloads and verifies the installer (Windows) or the
+// package (Arch) of the latest release and returns its path; the client
+// installs it — the daemon is one of the files it replaces. Other platforms
+// have nothing to download.
 func (d *Daemon) UpdateDownload(ctx context.Context) (ipc.UpdateInfo, error) {
-	if d.updater.Platform != update.Windows {
+	if !downloads(d.updater.Platform) {
 		return ipc.UpdateInfo{}, fmt.Errorf("updates install here from the release page: %s", update.PageURL)
 	}
 	path, ver, err := d.updater.Download(ctx)

@@ -19,9 +19,9 @@ import (
 	"github.com/shafed/adrop/internal/version"
 )
 
-// releaseServer serves latest.json of release 0.2.0 with a Windows installer,
-// the way GitHub Releases lays it out, so the update IPC is tested without
-// the network.
+// releaseServer serves latest.json of release 0.2.0 with a Windows installer
+// and an Arch package (both the bytes of installer), the way GitHub Releases
+// lays it out, so the update IPC is tested without the network.
 func releaseServer(t *testing.T, installer []byte, sha string) *httptest.Server {
 	t.Helper()
 	if sha == "" {
@@ -30,10 +30,12 @@ func releaseServer(t *testing.T, installer []byte, sha string) *httptest.Server 
 	}
 	manifest, _ := json.Marshal(update.Manifest{Version: "0.2.0", Code: 200_000, Files: map[string]update.File{
 		update.Windows: {File: "adrop-windows-setup.exe", SHA256: sha},
+		update.Arch:    {File: "adrop-arch-x86_64.pkg.tar.zst", SHA256: sha},
 	}})
 	mux := http.NewServeMux()
 	mux.HandleFunc("/latest.json", func(w http.ResponseWriter, _ *http.Request) { w.Write(manifest) })
 	mux.HandleFunc("/download/v0.2.0/adrop-windows-setup.exe", func(w http.ResponseWriter, _ *http.Request) { w.Write(installer) })
+	mux.HandleFunc("/download/v0.2.0/adrop-arch-x86_64.pkg.tar.zst", func(w http.ResponseWriter, _ *http.Request) { w.Write(installer) })
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
@@ -77,7 +79,9 @@ func TestIPCUpdateCheck(t *testing.T) {
 	}{
 		{"0.1.0", update.Windows, true, true},
 		{"0.1.0", "linux", true, false},
+		{"0.1.0", update.Arch, true, true},
 		{"0.2.0", update.Windows, false, false},
+		{"0.2.0", update.Arch, false, false},
 		{"dev", update.Windows, true, true},
 	} {
 		d, _ := updateDaemon(t, srv, tc.current, tc.platform)
@@ -105,18 +109,27 @@ func TestIPCUpdateCheckError(t *testing.T) {
 func TestIPCUpdateDownload(t *testing.T) {
 	installer := []byte("MZ installer")
 	srv := releaseServer(t, installer, "")
-	d, dir := updateDaemon(t, srv, "0.1.0", update.Windows)
-	resp := ipcCall(t, d, ipc.Request{Cmd: ipc.CmdUpdateDownload})
-	if resp.Err != "" || resp.Update == nil {
-		t.Fatalf("%+v", resp)
-	}
-	want := filepath.Join(dir, "adrop-windows-setup.exe")
-	if resp.Update.Path != want || resp.Update.Latest != "0.2.0" || resp.Line != want {
-		t.Errorf("%+v %+v", resp, *resp.Update)
-	}
-	got, err := os.ReadFile(want)
-	if err != nil || string(got) != string(installer) {
-		t.Fatalf("installer %q, %v", got, err)
+	for platform, file := range map[string]string{
+		update.Windows: "adrop-windows-setup.exe",
+		// The daemon of the Arch package downloads the package; the client
+		// installs it with pkexec.
+		update.Arch: "adrop-arch-x86_64.pkg.tar.zst",
+	} {
+		t.Run(platform, func(t *testing.T) {
+			d, dir := updateDaemon(t, srv, "0.1.0", platform)
+			resp := ipcCall(t, d, ipc.Request{Cmd: ipc.CmdUpdateDownload})
+			if resp.Err != "" || resp.Update == nil {
+				t.Fatalf("%+v", resp)
+			}
+			want := filepath.Join(dir, file)
+			if resp.Update.Path != want || resp.Update.Latest != "0.2.0" || resp.Line != want || !resp.Update.Installable {
+				t.Errorf("%+v %+v", resp, *resp.Update)
+			}
+			got, err := os.ReadFile(want)
+			if err != nil || string(got) != string(installer) {
+				t.Fatalf("installer %q, %v", got, err)
+			}
+		})
 	}
 }
 
@@ -125,9 +138,12 @@ func TestIPCUpdateDownloadRefused(t *testing.T) {
 		name, current, platform, sha string
 	}{
 		{"not windows", "0.1.0", "linux", ""},
+		{"darwin", "0.1.0", "darwin", ""},
 		{"android key", "0.1.0", update.AndroidArm64, ""},
 		{"up to date", "0.2.0", update.Windows, ""},
 		{"bad sha", "0.1.0", update.Windows, strings.Repeat("0", 64)},
+		{"arch up to date", "0.2.0", update.Arch, ""},
+		{"arch bad sha", "0.1.0", update.Arch, strings.Repeat("0", 64)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := releaseServer(t, []byte("MZ installer"), tc.sha)
@@ -152,8 +168,8 @@ func TestIPCStatusVersion(t *testing.T) {
 	}
 }
 
-// TestDefaultUpdaterPlatform:a daemon built without Options.Updater checks
-// for this OS and never downloads on a platform without an installer.
+// TestDefaultUpdaterPlatform: a daemon built without Options.Updater checks
+// for this host (update.ThisHost: a test binary is never the Arch package).
 func TestDefaultUpdaterPlatform(t *testing.T) {
 	store, err := config.Open(t.TempDir())
 	if err != nil {

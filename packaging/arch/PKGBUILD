@@ -1,0 +1,108 @@
+# The adrop package for Arch Linux: the CLI and daemon (one binary), the
+# Flutter window, the systemd user unit, the app-menu entry and the icons.
+#
+# Built from the COMMITTED state of this repository (git+file), never from the
+# working tree: the package is one commit. ADROP_COMMIT pins the commit
+# (scripts/package-arch.sh, the arch job of .github/workflows/release.yml);
+# ADROP_REPO names the repository when this file is built from a copy outside
+# it. Build it with
+#
+#   scripts/package-arch.sh [commit]   → dist/adrop-arch-x86_64.pkg.tar.zst
+#
+# which runs makepkg on a copy of this file in a temporary directory: makepkg
+# rewrites pkgver below, and the committed file must stay as it is. pkgver=0 is
+# a placeholder; the real one is pkgver() — scripts/version.sh.
+#
+# First install (later ones come through the update row and `adrop update
+# install`):
+#   sudo pacman -U adrop-arch-x86_64.pkg.tar.zst
+#   systemctl --user enable --now adrop
+
+pkgname=adrop
+pkgver=0
+pkgrel=1
+pkgdesc='Files and clipboard between your own devices'
+arch=('x86_64')
+url='https://github.com/shafed/adrop'
+# The repository carries no license file.
+license=('LicenseRef-proprietary')
+# Everything below is run through exec, so namcap does not see it:
+#   gtk3          the window (the Flutter bundle links libgtk-3)
+#   wl-clipboard  wl-copy/wl-paste, the clipboard
+#   libnotify     notify-send, notifications on receive
+#   avahi         mDNS: finding devices on the LAN
+#   xdg-utils     xdg-open: received files, the release page
+#   polkit        pkexec: an update installs this package as root
+depends=('gtk3' 'wl-clipboard' 'libnotify' 'avahi' 'xdg-utils' 'polkit')
+makedepends=('go' 'git' 'clang' 'cmake' 'ninja' 'pkgconf' 'patchelf')
+options=('!debug')
+_repo=${ADROP_REPO:-${startdir%/packaging/arch}}
+source=("adrop::git+file://${_repo}${ADROP_COMMIT:+#commit=$ADROP_COMMIT}")
+sha256sums=('SKIP')
+
+# scripts/version.sh: X.Y.Z on a tag, X.Y.Z.rN.gHASH after it,
+# 0.0.0-dev.gHASH without one. pkgver allows no hyphen; the binaries carry the
+# version unchanged (_version).
+pkgver() {
+  cd adrop
+  bash scripts/version.sh . | tr - _
+}
+
+_version() {
+  bash "$srcdir/adrop/scripts/version.sh" "$srcdir/adrop"
+}
+
+build() {
+  cd adrop
+  local ver
+  ver=$(_version)
+
+  export CGO_ENABLED=0 GOFLAGS='-trimpath -mod=readonly -modcacherw -buildmode=pie'
+  go build -ldflags "-X github.com/shafed/adrop/internal/version.Version=$ver" -o adrop ./cmd/adrop
+
+  # The window, with the Flutter of .flutter-version: ADROP_FLUTTER, else the
+  # one of the build stand (../pulsar/scripts/android/emu.sh setup).
+  local fv flutter number
+  fv=$(tr -d '[:space:]' < .flutter-version)
+  flutter=${ADROP_FLUTTER:-$HOME/.local/share/pulsar/android/flutter-$fv/bin/flutter}
+  if [[ ! -x $flutter ]]; then
+    echo "no Flutter $fv: $flutter (set ADROP_FLUTTER)" >&2
+    return 1
+  fi
+  # --build-name/--build-number as the Makefile passes them (APP_VERSION).
+  number=$(go run ./internal/version/buildnumber "$ver")
+  (cd app && "$flutter" --suppress-analytics build linux --release \
+    --build-name="$ver" --build-number="$number")
+}
+
+package() {
+  cd adrop
+  # One binary under two names: the unit and autostart run adrop-daemon. A
+  # symlink, so the running daemon resolves to /usr/bin/adrop, the file
+  # pacman owns (internal/update: the update installs only then).
+  install -Dm755 adrop "$pkgdir/usr/bin/adrop"
+  ln -s adrop "$pkgdir/usr/bin/adrop-daemon"
+
+  install -d "$pkgdir/usr/lib/adrop"
+  cp -a app/build/linux/x64/release/bundle/. "$pkgdir/usr/lib/adrop/"
+  # Flutter's plugin libraries keep the build tree's RUNPATH (…/src/adrop/app/
+  # linux/flutter/ephemeral, under /tmp for scripts/package-arch.sh): point
+  # them at their own folder, where libflutter_linux_gtk.so lies.
+  local so
+  for so in "$pkgdir"/usr/lib/adrop/lib/*_plugin.so; do
+    patchelf --set-rpath '$ORIGIN' "$so"
+  done
+  ln -s /usr/lib/adrop/adrop-gui "$pkgdir/usr/bin/adrop-gui"
+
+  install -d "$pkgdir/usr/lib/systemd/user"
+  sed 's|^ExecStart=.*|ExecStart=/usr/bin/adrop-daemon daemon|' packaging/systemd/adrop.service \
+    > "$pkgdir/usr/lib/systemd/user/adrop.service"
+  grep -qx 'ExecStart=/usr/bin/adrop-daemon daemon' "$pkgdir/usr/lib/systemd/user/adrop.service"
+  chmod 644 "$pkgdir/usr/lib/systemd/user/adrop.service"
+
+  install -Dm644 packaging/desktop/adrop-gui.desktop "$pkgdir/usr/share/applications/adrop-gui.desktop"
+  local s
+  for s in 128 256 512; do
+    install -Dm644 "packaging/icons/adrop-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/adrop.png"
+  done
+}

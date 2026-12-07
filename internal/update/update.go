@@ -7,11 +7,13 @@
 //
 //	{"version": "0.2.0", "code": 200000, "date": "2026-12-06",
 //	 "files": {"windows": {"file": "adrop-windows-setup.exe", "sha256": "<hex>"},
-//	           "android-arm64": {"file": "adrop-android-arm64.apk", "sha256": "<hex>"}}}
+//	           "android-arm64": {"file": "adrop-android-arm64.apk", "sha256": "<hex>"},
+//	           "arch": {"file": "adrop-arch-x86_64.pkg.tar.zst", "sha256": "<hex>"}}}
 //
 // A release is newer when its code is above version.Code of the running
 // build; it is installable here when it also has a file for this platform
-// (Linux has none: the release page is the way there). A downloaded file is
+// (Host.Platform: Linux has one only for the Arch package; any other install
+// gets the release page). A downloaded file is
 // kept only when its SHA-256 is the one latest.json names.
 package update
 
@@ -47,6 +49,9 @@ const (
 const (
 	Windows      = "windows"
 	AndroidArm64 = "android-arm64"
+	// Arch is the Arch Linux package (packaging/arch), installed by the
+	// client with pkexec and pacman -U.
+	Arch = "arch"
 )
 
 // maxSize bounds a downloaded file: installers are tens of megabytes, a
@@ -95,8 +100,8 @@ type Updater struct {
 	Dir      string // where downloads land
 }
 
-// New is an Updater for this build on platform (Windows, AndroidArm64, or
-// anything else for a link-only platform), downloading into the user's cache
+// New is an Updater for this build on platform (Windows, AndroidArm64,
+// Arch, or anything else for a link-only platform), downloading into the user's cache
 // directory (adrop/update).
 func New(platform string) Updater {
 	dir, err := os.UserCacheDir()

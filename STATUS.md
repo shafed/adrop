@@ -183,12 +183,42 @@
   `X.Y.Z.rN.gHASH`, без тега — `0.0.0-dev.gHASH`.
 - Выпуск — GitHub Releases публичного `shafed/adrop`, имена постоянные:
   `adrop-windows-setup.exe`, `adrop-android-arm64.apk`,
-  `adrop-linux-amd64.tar.gz` (только `adrop`), `latest.json` (версия, код,
-  SHA-256 файлов Windows и Android).
+  `adrop-arch-x86_64.pkg.tar.zst`, `adrop-linux-amd64.tar.gz` (только
+  `adrop`), `latest.json` (версия, код, SHA-256 файлов Windows, Android и
+  Arch).
 - `release.yml` (только вручную, `gh workflow run release.yml -f ref=vX.Y.Z`)
-  собирает окно Windows, установщик и архив Linux и ничего не публикует. NSIS
-  3.13 собирается из исходников и кэшируется, как в pulsar: NSIS из Ubuntu
-  без 64-битных заглушек.
+  собирает окно Windows, установщик, пакет Arch и архив Linux и ничего не
+  публикует. NSIS 3.13 собирается из исходников и кэшируется, как в pulsar:
+  NSIS из Ubuntu без 64-битных заглушек. Пакет Arch — задача `arch` в
+  контейнере `archlinux:base-devel`: makepkg не работает от root, поэтому
+  `scripts/package-arch.sh <коммит тега>` идёт от пользователя `builder`,
+  Flutter — версии `.flutter-version`; пакет попадает в общий артефакт
+  `adrop-release` через задачу `package`.
+- Пакет Arch (`packaging/arch/PKGBUILD`, как в pulsar) собирается из
+  ЗАКОММИЧЕННОГО дерева (`git+file`, `ADROP_COMMIT`, `ADROP_REPO`), не из
+  рабочего: `scripts/package-arch.sh [коммит]` копирует PKGBUILD во
+  временный каталог (makepkg переписывает `pkgver`, в git остаётся
+  заглушка `pkgver=0`), BUILDDIR/SRCDEST/PKGDEST там же, итог —
+  `dist/adrop-arch-x86_64.pkg.tar.zst`. Версия — `scripts/version.sh`
+  (`pkgver` — с `_` вместо `-`), в бинарник и окно — без изменений
+  (`--build-name`/`--build-number`, как в Makefile). Ставит
+  `/usr/bin/adrop`, `/usr/bin/adrop-daemon` (символьная ссылка на `adrop`:
+  демон тоже разрешается в принадлежащий pacman файл), окно в
+  `/usr/lib/adrop` и `/usr/bin/adrop-gui`, `/usr/lib/systemd/user/adrop.service`
+  (`ExecStart=/usr/bin/adrop-daemon daemon`), `.desktop`, значки. У библиотек
+  плагинов Flutter RUNPATH из дерева сборки (`/tmp/…/ephemeral`) заменяется
+  на `$ORIGIN` (patchelf). Скрипт проверяет состав, ссылки, юнит, RUNPATH,
+  версию пакета и `adrop version`; namcap — только заметки (зависимости
+  через exec он не видит; лицензионного файла в репозитории нет — его
+  единственная ошибка).
+- Первая установка пакета — у владельца:
+  `sudo pacman -U adrop-arch-x86_64.pkg.tar.zst`,
+  `systemctl --user daemon-reload`,
+  `systemctl --user enable --now adrop`. Прежняя установка `make install`/
+  `make app-install` в `~/.local` заслоняет пакет (`~/.local/bin` раньше в
+  `PATH`, юнит в `~/.config/systemd/user` перекрывает пакетный): сначала
+  `make uninstall app-uninstall` (гасит демон, убирает `~/.local/bin/adrop*`,
+  юнит из `~/.config/systemd/user`, окно); `~/.config/adrop` остаётся.
 - `scripts/publish.sh` — на машине владельца: чистое дерево, HEAD ровно на
   теге; берёт артефакт успешного прогона на этом коммите (файл `BUILD` —
   версия и коммит), собирает APK (`make app-android` с `ADROP_VERSION`,
@@ -202,10 +232,18 @@
 - Только по просьбе пользователя: сама программа за обновлениями в сеть не
   ходит. Выпуски — GitHub Releases публичного `shafed/adrop`; последний
   описывает `releases/latest/download/latest.json` (`version`, `code`,
-  `date`, `files` с ключами `windows`, `android-arm64`: имя файла и
+  `date`, `files` с ключами `windows`, `android-arm64`, `arch`: имя файла и
   SHA-256). Имена файлов постоянные (`adrop-windows-setup.exe`,
-  `adrop-android-arm64.apk`, `adrop-linux-amd64.tar.gz`), чтобы ссылки
+  `adrop-android-arm64.apk`, `adrop-arch-x86_64.pkg.tar.zst`,
+  `adrop-linux-amd64.tar.gz`), чтобы ссылки
   `releases/latest/download/<имя>` не устаревали.
+- Платформа ПК — `update.Host.Platform()` (`internal/update/platform.go`):
+  Windows → `windows`; Linux → `arch`, только если в `/etc/os-release` `ID`
+  или `ID_LIKE` — `arch`, запущенный бинарник (`os.Executable` +
+  `EvalSymlinks`) — ровно `/usr/bin/adrop`, есть `pkexec` и `pacman -Qo`
+  знает файл (pacman спрашивается последним); иначе — имя ОС, только ссылка
+  (установка `make install` в `~/.local` так и остаётся). Проверки
+  подставляются в тестах.
 - Версия — из тегов `vX.Y.Z`: `scripts/version.sh` печатает `X.Y.Z`, после
   тега — `X.Y.Z.rN.gHASH`, без тега — `0.0.0-dev.gHASH`. Сборки вписывают её
   в `internal/version.Version` через `-ldflags -X` (Makefile,
@@ -218,13 +256,22 @@
   регистром, предел 512 МиБ; файл пишется в `<имя>.part` и получает своё имя
   только после совпадения суммы, при любой ошибке `.part` удаляется.
 - ПК: IPC `update-check` (ответ `Update`: current, latest, newer,
-  installable, page) и `update-download` (только Windows: путь к сверенному
-  установщику в `Update.Path`, кэш `adrop/update`). Установщик запускает
-  клиент, не демон: `adrop update install` стартует его отдельно от консоли
-  с `/S /relaunch` и выходит. На Linux файла нет — ссылка на страницу
-  выпуска.
-- Клиент (CLI и окно) запускает установщик, только если тот лежит прямо в
-  кэше обновлений (`%LOCALAPPDATA%\adrop\update`): ответ приходит по
+  installable, page) и `update-download` (Windows и `arch`: путь к
+  сверенному установщику или пакету в `Update.Path`, кэш `adrop/update`).
+  Ставит клиент, не демон: `adrop update install` на Windows стартует
+  установщик отдельно от консоли с `/S /relaunch` и выходит; на `arch` —
+  `pkexec /bin/sh -c 'pacman -U --noconfirm -- "$1"' adrop-update <путь>`
+  (ввод и вывод — на терминал), затем от пользователя, не от root,
+  `systemctl --user try-restart adrop`, пакет из кэша удаляется. Код pkexec
+  126 — «отменено», 127 — «не разрешено» (или нет агента polkit), иной —
+  ошибка pacman с последней строкой вывода. Окно делает то же
+  (`app/lib/backend/arch_install.dart`), затем запускает `/usr/bin/adrop-gui`
+  отдельно от себя и закрывается. Клиент ставит, только если сам на
+  платформе `arch` (CLI) / демон её назвал (окно). Прочий Linux — ссылка на
+  страницу выпуска.
+- Клиент (CLI и окно) запускает установщик или пакет, только если тот
+  лежит прямо в кэше обновлений (`%LOCALAPPDATA%\adrop\update`,
+  `~/.cache/adrop/update`; на Linux пути сравниваются точно): ответ приходит по
   локальному порту, и чужой процесс на нём не выбирает, что запустить. Нет
   `latest.json` (404) — «выпусков ещё нет», а не голый HTTP 404. На Android
   вторая установка, пока идёт первая, отклоняется (`update-busy`).
@@ -264,6 +311,12 @@
   вручную. Потеря `release.jks` или пароля — конец обновлений.
 - Проверено тестами с httptest (без сети). Не проверено: настоящий выпуск
   на GitHub, запуск установщика на Windows, установка APK на телефоне.
+- Arch (2026-12-07): `scripts/package-arch.sh` собрал пакет на машине
+  владельца, состав и RUNPATH проверены `bsdtar`/`readelf`, namcap прочитан;
+  платформа, загрузка пакета демоном, установка через CLI и окно — тестами с
+  подставными pkexec/systemctl. Не проверено: пакет не ставился
+  (`pacman -U`), настоящий pkexec с агентом polkit, перезапуск демона и
+  окна после обновления, задача `arch` в CI.
 
 ## Не проверено вживую
 

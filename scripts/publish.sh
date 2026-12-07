@@ -6,11 +6,12 @@
 #   releases/latest/download/latest.json
 #     {"version": "0.2.0", "code": 200000, "date": "2026-12-06",
 #      "files": {"windows":       {"file": "adrop-windows-setup.exe", "sha256": "…"},
-#                "android-arm64": {"file": "adrop-android-arm64.apk", "sha256": "…"}}}
+#                "android-arm64": {"file": "adrop-android-arm64.apk", "sha256": "…"},
+#                "arch":          {"file": "adrop-arch-x86_64.pkg.tar.zst", "sha256": "…"}}}
 #   releases/download/v<version>/<file>
 #
-# plus adrop-linux-amd64.tar.gz (the adrop binary; Linux has no key in
-# latest.json, its update is a link to the release page). The names are fixed
+# plus adrop-linux-amd64.tar.gz (the adrop binary; it has no key in
+# latest.json: an install from it updates through the release page). The names are fixed
 # so that releases/latest/download/<name> never goes stale.
 #
 #   scripts/publish.sh             publish
@@ -20,7 +21,8 @@
 # Runs on the owner's machine:
 #   1. the tree is clean and HEAD is exactly at a tag vX.Y.Z (pushed: the
 #      release is made with --verify-tag);
-#   2. the PC files come from the artifact adrop-release of a successful
+#   2. the PC files (Windows installer, Arch package, Linux tarball) come
+#      from the artifact adrop-release of a successful
 #      .github/workflows/release.yml run on this commit (start it with
 #      `gh workflow run release.yml -f ref=vX.Y.Z`); its BUILD file must name
 #      this version and commit;
@@ -115,7 +117,7 @@ built_version=$(sed -n 1p "$ci/BUILD")
 built_commit=$(sed -n 2p "$ci/BUILD")
 [[ $built_version == "$version" && $built_commit == "$commit" ]] ||
   die "the CI files are of $built_version ${built_commit:0:12}, not of $version ${commit:0:12}"
-for f in adrop-windows-setup.exe adrop-linux-amd64.tar.gz; do
+for f in adrop-windows-setup.exe adrop-arch-x86_64.pkg.tar.zst adrop-linux-amd64.tar.gz; do
   [[ -s $ci/$f ]] || die "$ci has no $f"
 done
 
@@ -146,11 +148,12 @@ printf 'publish: APK %s\n' "${badging#package: }"
 stage=$work/stage
 mkdir -p "$stage"
 cp "$ci/adrop-windows-setup.exe" "$stage/adrop-windows-setup.exe"
+cp "$ci/adrop-arch-x86_64.pkg.tar.zst" "$stage/adrop-arch-x86_64.pkg.tar.zst"
 cp "$ci/adrop-linux-amd64.tar.gz" "$stage/adrop-linux-amd64.tar.gz"
 cp "$apk" "$stage/adrop-android-arm64.apk"
 sum() { sha256sum "$stage/$1" | awk '{print $1}'; }
 python3 -c 'import datetime, json, sys
-v, code, win, apk = sys.argv[1:]
+v, code, win, apk, arch = sys.argv[1:]
 print(json.dumps({
     "version": v,
     "code": int(code),
@@ -158,12 +161,14 @@ print(json.dumps({
     "files": {
         "windows": {"file": "adrop-windows-setup.exe", "sha256": win},
         "android-arm64": {"file": "adrop-android-arm64.apk", "sha256": apk},
+        "arch": {"file": "adrop-arch-x86_64.pkg.tar.zst", "sha256": arch},
     },
-}, indent=1))' "$version" "$code" "$(sum adrop-windows-setup.exe)" "$(sum adrop-android-arm64.apk)" >"$stage/latest.json"
+}, indent=1))' "$version" "$code" "$(sum adrop-windows-setup.exe)" "$(sum adrop-android-arm64.apk)" \
+  "$(sum adrop-arch-x86_64.pkg.tar.zst)" >"$stage/latest.json"
 
-assets=(adrop-windows-setup.exe adrop-android-arm64.apk adrop-linux-amd64.tar.gz latest.json)
+assets=(adrop-windows-setup.exe adrop-android-arm64.apk adrop-arch-x86_64.pkg.tar.zst adrop-linux-amd64.tar.gz latest.json)
 printf 'publish: staged\n'
-(cd "$stage" && for f in "${assets[@]}"; do printf '  %-28s %10s  %s\n' "$f" "$(stat -c %s "$f")" "$(sha256sum "$f" | awk '{print $1}')"; done)
+(cd "$stage" && for f in "${assets[@]}"; do printf '  %-30s %10s  %s\n' "$f" "$(stat -c %s "$f")" "$(sha256sum "$f" | awk '{print $1}')"; done)
 cat "$stage/latest.json"
 
 if [[ -n $dry ]]; then
@@ -180,6 +185,7 @@ adrop $version
 
 - Windows 10/11: adrop-windows-setup.exe (per user, no administrator rights)
 - Android 10+ (arm64): adrop-android-arm64.apk
+- Arch Linux: adrop-arch-x86_64.pkg.tar.zst — \`sudo pacman -U adrop-arch-x86_64.pkg.tar.zst\`, then \`systemctl --user enable --now adrop\`; later updates install from the window or \`adrop update install\`
 - Linux x86_64: adrop-linux-amd64.tar.gz — the adrop binary (CLI and daemon); the window: make app-install
 NOTES
 )

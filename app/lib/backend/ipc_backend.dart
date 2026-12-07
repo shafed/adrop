@@ -3,32 +3,52 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../ui/paths.dart';
+import 'arch_install.dart';
 import 'backend.dart';
 import 'models.dart';
 
 /// The daemon's IPC (internal/ipc): newline-delimited JSON over the Unix
 /// socket; a request, then responses until one has "done".
 class IpcBackend implements Backend {
-  /// [socket] overrides the daemon's socket path and [launchInstaller] what
-  /// is done with a downloaded installer and [updateDir] where it must lie
-  /// (tests).
+  /// [socket] overrides the daemon's socket path, [launchInstaller] what is
+  /// done with a downloaded installer, [updateDir] where it must lie and
+  /// [windows] which kind of paths these are (tests).
   IpcBackend({
     this.socket,
-    this.launchInstaller = _startInstaller,
+    Future<void> Function(String path)? launchInstaller,
     String? updateDir,
-  }) : updateDir = updateDir ?? _defaultUpdateDir;
+    bool? windows,
+  }) : windows = windows ?? Platform.isWindows,
+       launchInstaller =
+           launchInstaller ??
+           ((windows ?? Platform.isWindows)
+               ? _startInstaller
+               : ArchInstaller().install),
+       updateDir =
+           updateDir ?? _defaultUpdateDir(windows ?? Platform.isWindows);
 
   final String? socket;
 
-  /// The daemon's download folder (Go's os.UserCacheDir()\adrop\update):
+  /// Windows paths and the Windows installer; else Linux, where the daemon
+  /// of the Arch package downloads the package.
+  final bool windows;
+
+  /// The daemon's download folder (Go's os.UserCacheDir()/adrop/update):
   /// the only place an installer is started from.
   final String updateDir;
 
-  static String get _defaultUpdateDir =>
-      '${Platform.environment['LOCALAPPDATA'] ?? ''}\\adrop\\update';
+  static String _defaultUpdateDir(bool windows) {
+    final env = Platform.environment;
+    if (windows) return '${env['LOCALAPPDATA'] ?? ''}\\adrop\\update';
+    final xdg = env['XDG_CACHE_HOME'] ?? '';
+    final cache = xdg.startsWith('/') ? xdg : '${env['HOME'] ?? ''}/.cache';
+    return '$cache/adrop/update';
+  }
 
-  /// Starts the downloaded installer; the default runs it silently (Windows)
-  /// and closes this window, which the installer replaces and starts again.
+  /// Installs the downloaded file. The default on Windows runs the installer
+  /// silently and closes this window, which the installer replaces and
+  /// starts again; on Linux it installs the Arch package ([ArchInstaller]),
+  /// restarts the daemon, starts the new window and closes this one.
   final Future<void> Function(String path) launchInstaller;
 
   static Future<void> _startInstaller(String path) async {
@@ -211,9 +231,9 @@ class IpcBackend implements Backend {
     (await _call({'cmd': 'update-check'}))['update'] ?? {},
   );
 
-  /// The daemon downloads and verifies the installer (Windows only; it
-  /// refuses elsewhere), the window starts it: the daemon is one of the
-  /// files the installer replaces.
+  /// The daemon downloads and verifies the installer (Windows) or the
+  /// package (Arch; it refuses elsewhere), the window installs it: the
+  /// daemon is one of the files replaced.
   @override
   Future<void> updateInstall() async {
     final r = await _call({'cmd': 'update-download'});
@@ -223,7 +243,7 @@ class IpcBackend implements Backend {
     }
     // The answer comes over a local port: a process holding it must not
     // choose what this window starts.
-    if (!inDir(path, updateDir)) {
+    if (!inDir(path, updateDir, windows: windows)) {
       throw BackendException('The installer is not in $updateDir: $path');
     }
     await launchInstaller(path);

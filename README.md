@@ -137,21 +137,54 @@ Windows only, normally by the `window-windows` job of
 `.github/workflows/release.yml`. `make windows` still cross-builds the bare
 `adrop.exe` and `adrop-daemon.exe`.
 
+### Arch Linux
+
+`adrop-arch-x86_64.pkg.tar.zst` installs system-wide: `/usr/bin/adrop` (CLI
+and daemon; `adrop-daemon` is a symlink to it), the window in `/usr/lib/adrop`
+with `/usr/bin/adrop-gui`, the user unit `/usr/lib/systemd/user/adrop.service`,
+the app-menu entry and the icons. The first time:
+
+```sh
+sudo pacman -U adrop-arch-x86_64.pkg.tar.zst
+systemctl --user daemon-reload
+systemctl --user enable --now adrop
+```
+
+An earlier `make install` / `make app-install` in `~/.local` shadows the
+package: `~/.local/bin` comes first on `PATH`, and the unit in
+`~/.config/systemd/user` overrides the packaged one (it runs
+`~/.local/bin/adrop-daemon`). Remove it first, from this repository:
+
+```sh
+make uninstall app-uninstall   # stops the daemon, removes ~/.local/bin/adrop*,
+                               # ~/.config/systemd/user/adrop.service, the window
+```
+
+(`make dolphin-install PREFIX=/usr` points the Dolphin menu at `/usr/bin/adrop`.)
+Keys and paired devices in `~/.config/adrop` stay. Later updates install from
+the window's update row or `adrop update install`: pkexec asks for the
+password, `pacman -U` installs the new package, the daemon restarts, and an
+update started from the window reopens it. Build the package locally with
+`scripts/package-arch.sh [commit]` (makepkg from the committed tree; installs
+nothing) → `dist/adrop-arch-x86_64.pkg.tar.zst`.
+
 ### Releases and updates
 
 Versions come from git tags `vX.Y.Z` (`scripts/version.sh`). A release lives
 in the GitHub Releases of this repository under fixed names:
 `adrop-windows-setup.exe`, `adrop-android-arm64.apk`,
-`adrop-linux-amd64.tar.gz` (the `adrop` binary) and `latest.json` (version,
-version code, SHA-256 of the Windows and Android files). adrop looks at
+`adrop-arch-x86_64.pkg.tar.zst`, `adrop-linux-amd64.tar.gz` (the `adrop`
+binary) and `latest.json` (version, version code, SHA-256 of the Windows,
+Android and Arch files). adrop looks at
 `releases/latest/download/latest.json` only when asked to check for updates;
-it never polls.
+it never polls. Windows, Android and the Arch package install an update from
+the app; any other Linux install gets the release page.
 
 To release:
 
 ```sh
 git tag v0.2.0 && git push origin v0.2.0
-gh workflow run release.yml -f ref=v0.2.0   # Windows window, installer, Linux tarball
+gh workflow run release.yml -f ref=v0.2.0   # Windows window, installer, Arch package, Linux tarball
 make release-dry-run                        # artifact + local APK + latest.json, no release
 scripts/publish.sh                          # draft release, check, publish
 ```
@@ -268,6 +301,7 @@ internal/rns/         Reticulum endpoint and hub manager (outside the LAN)
 internal/direct/      direct channel: ICE + STUN + QUIC with pinned TLS
 app/                  Flutter app: the PC window and the phone app
 packaging/systemd/    systemd user unit
+packaging/arch/       Arch Linux PKGBUILD (scripts/package-arch.sh)
 packaging/icons/      app icon (scripts/make-icon.py)
 ```
 
