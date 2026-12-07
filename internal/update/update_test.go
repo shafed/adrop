@@ -414,3 +414,37 @@ func assertEmpty(t *testing.T, dir string) {
 		t.Errorf("left %s", e.Name())
 	}
 }
+
+func TestCheckNoRelease(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	u := Updater{Version: "0.1.0", Platform: Windows, Manifest: srv.URL + "/latest.json", Dir: t.TempDir()}
+	if _, err := u.Check(context.Background()); err != ErrNoRelease {
+		t.Fatalf("err = %v, want ErrNoRelease", err)
+	}
+	r := &release{manifest: "{}", status: http.StatusInternalServerError}
+	u = serve(t, r, "0.1.0", Windows)
+	if _, err := u.Check(context.Background()); err == nil || err == ErrNoRelease {
+		t.Fatalf("HTTP 500: err = %v, want an HTTP error", err)
+	}
+}
+
+func TestInDir(t *testing.T) {
+	dir := t.TempDir()
+	cases := []struct {
+		path string
+		want bool
+	}{
+		{filepath.Join(dir, "adrop-windows-setup.exe"), true},
+		{filepath.Join(dir, "sub", "adrop-windows-setup.exe"), false},
+		{filepath.Join(dir, "..", "adrop-windows-setup.exe"), false},
+		{filepath.Join(filepath.Dir(dir), "x.exe"), false},
+		{"adrop-windows-setup.exe", false},
+		{"", false},
+	}
+	for _, c := range cases {
+		if got := InDir(c.path, dir); got != c.want {
+			t.Errorf("InDir(%q) = %v, want %v", c.path, got, c.want)
+		}
+	}
+}

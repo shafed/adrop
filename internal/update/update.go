@@ -221,14 +221,44 @@ func (u Updater) get(ctx context.Context, url string) (*http.Response, error) {
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
-		return nil, fmt.Errorf("%s: HTTP %d", url, resp.StatusCode)
+		return nil, &httpError{url: url, code: resp.StatusCode}
 	}
 	return resp, nil
+}
+
+type httpError struct {
+	url  string
+	code int
+}
+
+func (e *httpError) Error() string { return fmt.Sprintf("%s: HTTP %d", e.url, e.code) }
+
+// ErrNoRelease: latest.json is not there, so no release has been published
+// yet (GitHub answers 404 for releases/latest of a repository without one).
+var ErrNoRelease = errors.New("no release has been published yet")
+
+// InDir reports whether path is a file directly inside dir (the client's
+// check that the installer the daemon names is the one in the update cache,
+// not whatever a process answering on the IPC port would have it start).
+// Windows paths compare without regard to case.
+func InDir(path, dir string) bool {
+	if path == "" || dir == "" || !filepath.IsAbs(path) {
+		return false
+	}
+	got, want := filepath.Clean(filepath.Dir(path)), filepath.Clean(dir)
+	if filepath.Separator == '\\' {
+		return strings.EqualFold(got, want)
+	}
+	return got == want
 }
 
 // fetch reads latest.json.
 func (u Updater) fetch(ctx context.Context) (Manifest, error) {
 	resp, err := u.get(ctx, u.Manifest)
+	var he *httpError
+	if errors.As(err, &he) && he.code == http.StatusNotFound {
+		return Manifest{}, ErrNoRelease
+	}
 	if err != nil {
 		return Manifest{}, err
 	}
