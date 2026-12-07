@@ -6,13 +6,19 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Release signing: app/android/key.properties (storeFile, storePassword,
-// keyAlias, keyPassword; not in git) when it exists, else the debug key as
-// before. An update installs only over an APK signed with the same key, so
-// switching keys means reinstalling the app once (STATUS.md, «Обновления»).
+// Release signing: the first properties file found of ADROP_ANDROID_SIGNING,
+// app/android/key.properties and ~/.local/share/adrop/android/signing.properties
+// (storeFile relative to that file, storePassword, keyAlias, keyPassword; none
+// of them in git); with none the debug key as before. An update installs only
+// over an APK signed with the same key, so switching keys means reinstalling
+// the app once (STATUS.md, «Обновления»).
+val keyFile: File? = listOfNotNull(
+    System.getenv("ADROP_ANDROID_SIGNING")?.takeIf { it.isNotEmpty() }?.let { File(it) },
+    rootProject.file("key.properties"),
+    File(System.getProperty("user.home"), ".local/share/adrop/android/signing.properties"),
+).firstOrNull { it.isFile }
 val keyProperties = Properties().apply {
-    val f = rootProject.file("key.properties")
-    if (f.exists()) f.inputStream().use { load(it) }
+    keyFile?.inputStream()?.use { load(it) }
 }
 
 android {
@@ -45,7 +51,7 @@ android {
     signingConfigs {
         if (!keyProperties.isEmpty) {
             create("release") {
-                storeFile = rootProject.file(keyProperties.getProperty("storeFile"))
+                storeFile = keyFile!!.parentFile.resolve(keyProperties.getProperty("storeFile"))
                 storePassword = keyProperties.getProperty("storePassword")
                 keyAlias = keyProperties.getProperty("keyAlias")
                 keyPassword = keyProperties.getProperty("keyPassword")
