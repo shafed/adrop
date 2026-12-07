@@ -136,7 +136,7 @@ func parseBrowseLine(line string) (name, addr, fp string, ok bool) {
 		return "", "", "", false
 	}
 	// fields[3]=name, fields[7]=address, fields[8]=port, fields[9]=txt
-	recName := fields[3]
+	recName := unescapeLabel(fields[3])
 	address := fields[7]
 	portStr := fields[8]
 	txtField := fields[9]
@@ -165,7 +165,7 @@ func parseRemoveLine(line string) (name string, ok bool) {
 	if len(fields) < 6 || fields[0] != "-" || fields[3] == "" {
 		return "", false
 	}
-	return fields[3], true
+	return unescapeLabel(fields[3]), true
 }
 
 // extractFP finds "fp=<value>" in a TXT record string.
@@ -180,3 +180,32 @@ func extractFP(txt string) string {
 	}
 	return ""
 }
+
+// unescapeLabel undoes avahi-browse -p's escaping of a service name: a byte
+// outside printable ASCII (and a space) as \DDD in decimal, '.' and '\\' as
+// a backslash and the character. "shafed\032\0352" is "shafed #2", the name
+// avahi gives the second service called "shafed".
+func unescapeLabel(s string) string {
+	if !strings.Contains(s, `\`) {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] != '\\' || i+1 >= len(s) {
+			b.WriteByte(s[i])
+			continue
+		}
+		if i+3 < len(s) && isDigit(s[i+1]) && isDigit(s[i+2]) && isDigit(s[i+3]) {
+			if v, err := strconv.Atoi(s[i+1 : i+4]); err == nil && v < 256 {
+				b.WriteByte(byte(v))
+				i += 3
+				continue
+			}
+		}
+		b.WriteByte(s[i+1])
+		i++
+	}
+	return b.String()
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }

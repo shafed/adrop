@@ -89,3 +89,27 @@ func TestParseRemoveLine(t *testing.T) {
 		}
 	}
 }
+
+func TestUnescapeLabel(t *testing.T) {
+	cases := map[string]string{
+		`shafed`:                           "shafed",
+		`shafed\032\0352`:                  "shafed #2",
+		`My\032PC`:                         "My PC",
+		`a\.b`:                             "a.b",
+		`a\\b`:                             `a\b`,
+		`\208\152\208\178\208\176\208\189`: "Иван",
+		`trailing\`:                        `trailing\`,
+	}
+	for in, want := range cases {
+		if got := unescapeLabel(in); got != want {
+			t.Errorf("unescapeLabel(%q) = %q, want %q", in, got, want)
+		}
+	}
+	name, _, _, ok := parseBrowseLine(`=;eth0;IPv4;shafed\032\0352;_adrop._tcp;local;h.local;192.168.0.5;53127;"fp=ab"`)
+	if !ok || name != "shafed #2" {
+		t.Errorf("browse line: %q %v", name, ok)
+	}
+	if name, ok := parseRemoveLine(`-;eth0;IPv4;shafed\032\0352;_adrop._tcp;local`); !ok || name != "shafed #2" {
+		t.Errorf("remove line: %q %v", name, ok)
+	}
+}
