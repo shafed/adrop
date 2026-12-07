@@ -97,8 +97,12 @@ func TestTapPairThenSendBetweenCores(t *testing.T) {
 	if err != nil || name != "tablet" {
 		t.Fatalf("pair: %q %v", name, err)
 	}
-	if !strings.Contains(b.Devices(), a.Fingerprint()) {
-		t.Fatal("b did not save a")
+	// b saves a in its own session, which may end a moment after a's.
+	for saved := time.Now().Add(5 * time.Second); !strings.Contains(b.Devices(), a.Fingerprint()); {
+		if time.Now().After(saved) {
+			t.Fatal("b did not save a")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 
 	src := filepath.Join(t.TempDir(), "photo.jpg")
