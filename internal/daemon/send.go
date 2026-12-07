@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -49,6 +50,12 @@ const (
 	mdnsRecoverTimeout = 2 * time.Second
 )
 
+// directHeadStart is how long the LAN alone is tried before a direct channel
+// starts alongside it. In the LAN the TLS handshake takes 0.1–0.2 s; outside
+// it the LAN attempt waited out its timeout and the mDNS recovery first,
+// 7 s on the phone over mobile data (2026-12-07), before ICE even began.
+var directHeadStart = time.Second
+
 func (d *Daemon) dialPeer(ctx context.Context, target string, folders ...bool) (net.Conn, config.Device, error) {
 	dev, ok := d.store.Lookup(target)
 	if !ok {
@@ -62,58 +69,29 @@ func (d *Daemon) dialPeer(ctx context.Context, target string, folders ...bool) (
 	if canGoDirect {
 		lanTimeout = 5 * time.Second
 	}
-	var conn net.Conn
-	tconn, fp, err := transport.DialTimeout(dev.Addr, d.store.Certificate(), d, lanTimeout)
-	if err == nil {
-		conn = tconn
+	var (
+		conn      net.Conn
+		fp        string
+		err       error
+		seenOnLAN bool
+		wake      string
+	)
+	if !canGoDirect {
+		var lc *tls.Conn
+		lc, dev, fp, seenOnLAN, err = d.dialLAN(ctx, target, dev, lanTimeout, nil)
+		if err == nil {
+			conn = lc
+		}
+	} else {
+		conn, dev, fp, seenOnLAN, err = d.raceLANDirect(ctx, target, dev, lanTimeout)
+	}
+	// A cancelled send stays cancelled: it is neither woken for nor queued.
+	if err != nil && ctx.Err() != nil {
+		return nil, dev, ctx.Err()
 	}
 	// seenOnLAN and wake carry what the recovery attempts learned, so the error
 	// returned to the user can name the actual problem instead of repeating the
 	// same "connect: …" for three unrelated causes.
-	var seenOnLAN bool
-	var wake string
-	if err != nil {
-		// The peer may have changed IP on the same LAN. Actively refresh its
-		// address via a one-shot mDNS resolve, then retry the dial whenever the
-		// stored address changes, before falling back to the (slower, relay-
-		// dependent) FCM wake path. This recovers a same-network IP change even
-		// when no relay is configured. Bounded by mdnsRecoverTimeout (measured
-		// from after the resolve) so a truly unreachable peer still proceeds to
-		// the wake path / final error.
-		seenOnLAN = d.refreshAddrViaMDNS(ctx, dev.Fingerprint)
-		deadline := time.Now().Add(mdnsRecoverTimeout)
-		for {
-			if cur, ok := d.store.Lookup(target); ok && cur.Addr != dev.Addr {
-				dev = cur
-				d.logger.Printf("retrying %s at addr %s", dev.Name, dev.Addr)
-				tconn, fp, err = transport.DialTimeout(dev.Addr, d.store.Certificate(), d, lanTimeout)
-				if err == nil {
-					conn = tconn
-					break
-				}
-			}
-			if time.Now().After(deadline) {
-				break
-			}
-			select {
-			case <-ctx.Done():
-				return nil, dev, ctx.Err()
-			case <-time.After(mdnsRecoverPoll):
-			}
-		}
-	}
-	if err != nil && canGoDirect {
-		lanErr := err
-		var dc net.Conn
-		dc, fp, err = d.dialDirect(ctx, dev)
-		if err == nil {
-			conn = dc
-			d.logger.Printf("reached %s over a direct channel", dev.Name)
-		} else {
-			d.logger.Printf("direct channel to %s: %v", dev.Name, err)
-			err = lanErr
-		}
-	}
 	if err != nil {
 		// Attempt FCM wake if we have the token and a relay is configured.
 		switch {
@@ -150,6 +128,7 @@ func (d *Daemon) dialPeer(ctx context.Context, target string, folders ...bool) (
 					if cur, ok := d.store.Lookup(target); ok {
 						dev = cur
 					}
+					var tconn *tls.Conn
 					tconn, fp, err = transport.Dial(dev.Addr, d.store.Certificate(), d)
 					if err == nil {
 						conn = tconn
@@ -197,6 +176,129 @@ func (d *Daemon) dialPeer(ctx context.Context, target string, folders ...bool) (
 	d.store.UpdateFcmToken(fp, theirHello.FcmToken)
 	d.store.UpdateRNS(fp, theirHello.RNS)
 	return conn, dev, nil
+}
+
+// dialLAN dials the stored LAN address and, when that fails, refreshes it
+// over mDNS and retries while it keeps changing. failed, when set, is closed
+// as soon as the first dial fails.
+func (d *Daemon) dialLAN(ctx context.Context, target string, dev config.Device, timeout time.Duration, failed chan<- struct{}) (*tls.Conn, config.Device, string, bool, error) {
+	conn, fp, err := transport.DialTimeout(dev.Addr, d.store.Certificate(), d, timeout)
+	if err == nil {
+		return conn, dev, fp, false, nil
+	}
+	if failed != nil {
+		close(failed)
+	}
+	// The peer may have changed IP on the same LAN. Actively refresh its
+	// address via a one-shot mDNS resolve, then retry the dial whenever the
+	// stored address changes. Bounded by mdnsRecoverTimeout (measured from
+	// after the resolve) so a truly unreachable peer still proceeds to the
+	// next path.
+	seen := d.refreshAddrViaMDNS(ctx, dev.Fingerprint)
+	deadline := time.Now().Add(mdnsRecoverTimeout)
+	for {
+		if cur, ok := d.store.Lookup(target); ok && cur.Addr != dev.Addr {
+			dev = cur
+			d.logger.Printf("retrying %s at addr %s", dev.Name, dev.Addr)
+			conn, fp, err = transport.DialTimeout(dev.Addr, d.store.Certificate(), d, timeout)
+			if err == nil {
+				return conn, dev, fp, seen, nil
+			}
+		}
+		if time.Now().After(deadline) {
+			return nil, dev, "", seen, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, dev, "", seen, ctx.Err()
+		case <-time.After(mdnsRecoverPoll):
+		}
+	}
+}
+
+// raceLANDirect tries the LAN and, once it has failed or kept silent for
+// directHeadStart, a direct channel alongside it. The first connection wins;
+// the other is cancelled, or closed when it arrives late. Both failing
+// returns the LAN error, which names the address.
+func (d *Daemon) raceLANDirect(ctx context.Context, target string, dev config.Device, lanTimeout time.Duration) (net.Conn, config.Device, string, bool, error) {
+	type result struct {
+		conn   net.Conn
+		dev    config.Device
+		fp     string
+		seen   bool
+		err    error
+		direct bool
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	results := make(chan result, 2)
+	lanFailed := make(chan struct{})
+	go func() {
+		c, dv, fp, seen, err := d.dialLAN(ctx, target, dev, lanTimeout, lanFailed)
+		r := result{dev: dv, fp: fp, seen: seen, err: err}
+		if err == nil {
+			r.conn = c
+		}
+		results <- r
+	}()
+	startDirect := func() {
+		go func() {
+			c, fp, err := d.dialDirect(ctx, dev)
+			results <- result{conn: c, dev: dev, fp: fp, err: err, direct: true}
+		}()
+	}
+	pending := 1
+	timer := time.NewTimer(directHeadStart)
+	defer timer.Stop()
+	directStarted := false
+	var lan *result
+	for pending > 0 || !directStarted {
+		if !directStarted && lan != nil {
+			// The LAN gave up before the head start ran out.
+			directStarted = true
+			pending++
+			startDirect()
+		}
+		select {
+		case <-timer.C:
+			if !directStarted {
+				directStarted = true
+				pending++
+				startDirect()
+			}
+		case <-lanFailed:
+			lanFailed = nil
+			if !directStarted {
+				directStarted = true
+				pending++
+				startDirect()
+			}
+		case r := <-results:
+			pending--
+			if r.err == nil {
+				if r.direct {
+					d.logger.Printf("reached %s over a direct channel", dev.Name)
+				}
+				cancel()
+				// The loser, if it still connects, is closed.
+				go func(left int) {
+					for ; left > 0; left-- {
+						if l := <-results; l.conn != nil {
+							l.conn.Close()
+						}
+					}
+				}(pending)
+				return r.conn, r.dev, r.fp, r.seen || (lan != nil && lan.seen), nil
+			}
+			if r.direct {
+				d.logger.Printf("direct channel to %s: %v", dev.Name, r.err)
+			} else {
+				rr := r
+				lan = &rr
+			}
+		}
+	}
+	return nil, lan.dev, "", lan.seen, lan.err
 }
 
 // wakeViRelay POSTs a wake request to the configured relay server, which
