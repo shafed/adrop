@@ -62,12 +62,23 @@ func fakeDaemon(t *testing.T, answer func(ipc.Request) []ipc.Response) *commands
 }
 
 // withInstalls makes this client one of platform, with start for the Windows
-// installer and pkg for the Arch package.
-func withInstalls(t *testing.T, platform string, start, pkg func(string) error) {
+// installer and pkg for the Arch package; the SHA-256 the Arch install got
+// is in *sum.
+func withInstalls(t *testing.T, platform string, start, pkg func(string) error) (sum *string) {
 	oldPlatform, oldStart, oldPkg := clientPlatform, startInstaller, installPackage
 	clientPlatform = func() string { return platform }
-	startInstaller, installPackage = start, pkg
+	sum = new(string)
+	startInstaller = start
+	installPackage = func(p, s string) error {
+		*sum = s
+		if pkg == nil {
+			t.Error("installed the Arch package")
+			return nil
+		}
+		return pkg(p)
+	}
 	t.Cleanup(func() { clientPlatform, startInstaller, installPackage = oldPlatform, oldStart, oldPkg })
+	return sum
 }
 
 // installerPath and packagePath are where the daemon puts the downloads: the

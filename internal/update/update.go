@@ -141,50 +141,51 @@ func (u Updater) result(m Manifest) Result {
 }
 
 // Download fetches this platform's file of the latest release into Dir and
-// returns its path and the release version. The file appears under its own
+// returns its path, the release version and the file's SHA-256 (lowercase
+// hex, as latest.json names it). The file appears under its own
 // name only after its SHA-256 matched latest.json; until then it is
 // <name>.part, removed on any failure. It fails unless the release is
 // installable here (Check).
-func (u Updater) Download(ctx context.Context) (path, ver string, err error) {
+func (u Updater) Download(ctx context.Context) (path, ver, sum string, err error) {
 	m, err := u.fetch(ctx)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	r := u.result(m)
 	if !r.Newer {
-		return "", "", fmt.Errorf("%s is the latest version", r.Current)
+		return "", "", "", fmt.Errorf("%s is the latest version", r.Current)
 	}
 	if !r.Installable {
-		return "", "", fmt.Errorf("release %s has no file for %q: see %s", r.Latest, u.Platform, PageURL)
+		return "", "", "", fmt.Errorf("release %s has no file for %q: see %s", r.Latest, u.Platform, PageURL)
 	}
 	f := m.Files[u.Platform]
-	sum := f.SHA256
+	sum = f.SHA256
 	// The version and the name come from the network and become a URL and a
 	// path: plain names only.
 	if !safeName.MatchString(m.Version) || strings.Contains(m.Version, "..") ||
 		!safeName.MatchString(f.File) || strings.Contains(f.File, "..") {
-		return "", "", errors.New("latest.json names a bad file")
+		return "", "", "", errors.New("latest.json names a bad file")
 	}
 	if !hexSHA256.MatchString(sum) {
-		return "", "", errors.New("latest.json has a bad sha256")
+		return "", "", "", errors.New("latest.json has a bad sha256")
 	}
 	if err := os.MkdirAll(u.Dir, 0o700); err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	resp, err := u.get(ctx, u.Releases+"v"+m.Version+"/"+f.File)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	defer resp.Body.Close()
 	if resp.ContentLength > maxSize {
-		return "", "", fmt.Errorf("%s is too large (%d bytes)", f.File, resp.ContentLength)
+		return "", "", "", fmt.Errorf("%s is too large (%d bytes)", f.File, resp.ContentLength)
 	}
 
 	path = filepath.Join(u.Dir, f.File)
 	part := path + ".part"
 	out, err := os.OpenFile(part, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(resp.Body, maxSize+1))
@@ -202,9 +203,9 @@ func (u Updater) Download(ctx context.Context) (path, ver string, err error) {
 	}
 	if err != nil {
 		os.Remove(part)
-		return "", "", err
+		return "", "", "", err
 	}
-	return path, version.Shown(m.Version), nil
+	return path, version.Shown(m.Version), sum, nil
 }
 
 func (u Updater) client() *http.Client {

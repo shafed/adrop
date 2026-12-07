@@ -147,6 +147,9 @@ type UpdateInfo struct {
 	Installable bool   `json:"installable"`    // newer, with an installer for this platform
 	Page        string `json:"page"`           // the release page (link-only platforms)
 	Path        string `json:"path,omitempty"` // update-download: the verified installer
+	// SHA256 is the installer's SHA-256 from latest.json (update-download):
+	// the Arch install checks it again as root on its own copy.
+	SHA256 string `json:"sha256,omitempty"`
 }
 
 // PairInfo is one tap pairing: the code both screens show and who is asking.

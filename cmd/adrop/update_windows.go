@@ -26,6 +26,6 @@ var startInstaller = func(path string) error {
 
 // installPackage: the Arch package is installed on Linux only (updateInstall
 // never asks for it here).
-var installPackage = func(string) error {
+var installPackage = func(string, string) error {
 	return errors.New("the Arch package installs on Linux only")
 }

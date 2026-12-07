@@ -34,8 +34,26 @@ class ArchInstaller {
   /// Removes the installed package from the update cache.
   final void Function(String path) remove;
 
-  /// Runs as root; the package path is `$1`, never parsed by the shell.
-  static const script = r'pacman -U --noconfirm -- "$1"';
+  /// Runs as root with the package path as `$1` and its SHA-256 from
+  /// latest.json as `$2`, neither parsed by the shell. Any of the user's
+  /// processes can replace the package in the cache while the password is
+  /// asked for: root copies it into a directory of its own, checks the copy
+  /// and installs the copy. Exit 65: the copy is not the verified package.
+  /// The same text as archScript in cmd/adrop/update_other.go (a Go test
+  /// compares them).
+  static const script = r'''set -eu
+d=$(mktemp -d)
+trap 'rm -rf "$d"' EXIT
+f="$d/${1##*/}"
+cp -- "$1" "$f"
+sum=$(sha256sum -- "$f")
+if [ "${sum%% *}" != "$2" ]; then
+	echo "adrop-update: $1 is not the package that was verified" >&2
+	exit 65
+fi
+pacman -U --noconfirm -- "$f"''';
+
+  static final _hexSHA256 = RegExp(r'^[0-9a-f]{64}$');
 
   /// The window of the package (/usr/bin/adrop-gui → /usr/lib/adrop).
   static const gui = '/usr/bin/adrop-gui';
@@ -57,10 +75,21 @@ class ArchInstaller {
     }
   }
 
-  Future<void> install(String path) async {
+  /// Installs the package at [path] whose SHA-256 is [sha256].
+  Future<void> install(String path, String sha256) async {
+    if (!_hexSHA256.hasMatch(sha256)) {
+      throw BackendException('The daemon gave no SHA-256 for $path.');
+    }
     final ProcessResult r;
     try {
-      r = await run('pkexec', ['/bin/sh', '-c', script, 'adrop-update', path]);
+      r = await run('pkexec', [
+        '/bin/sh',
+        '-c',
+        script,
+        'adrop-update',
+        path,
+        sha256,
+      ]);
     } on ProcessException catch (e) {
       throw BackendException(
         'Cannot run pkexec to install the package: ${e.message}',
@@ -72,6 +101,8 @@ class ArchInstaller {
         break;
       // pkexec: 126 — the password dialog was dismissed, 127 — not
       // authorized (or no polkit agent); anything else is pacman's exit.
+      case 65:
+        throw BackendException('Not installed: $last');
       case 126:
         throw BackendException(
           'The install was cancelled.',
@@ -104,6 +135,21 @@ class ArchInstaller {
       throw BackendException(
         'The update is installed, but the daemon did not restart: '
         '${lastLine(s)}',
+      );
+    }
+    // try-restart does nothing to a unit that is not running: a daemon
+    // started otherwise (adrop daemon) still runs the old version.
+    final a = await run('systemctl', [
+      '--user',
+      'is-active',
+      '--quiet',
+      'adrop',
+    ]);
+    if (a.exitCode != 0) {
+      throw BackendException(
+        'The update is installed, but the adrop service of systemctl --user '
+        'is not running: restart the daemon yourself '
+        '(systemctl --user enable --now adrop).',
       );
     }
 

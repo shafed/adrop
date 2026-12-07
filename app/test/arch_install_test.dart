@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'update_backend_test.dart' show FakeDaemon;
 
 const pkg = '/home/u/.cache/adrop/update/adrop-arch-x86_64.pkg.tar.zst';
+const sum = 'abababababababababababababababababababababababababababababababab';
 
 /// Records every program the installer runs or starts, and whether it quit;
 /// [results] answers the runs in order.
@@ -40,18 +41,24 @@ ProcessResult result(int code, {String out = '', String err = ''}) =>
 void main() {
   group('ArchInstaller', () {
     test('pacman through pkexec, the daemon, the new window, exit', () async {
-      final f = Fake([result(0, out: '(1/1) upgrading adrop\n'), result(0)]);
-      await f.installer().install(pkg);
+      final f = Fake([
+        result(0, out: '(1/1) upgrading adrop\n'),
+        result(0),
+        result(0),
+      ]);
+      await f.installer().install(pkg, sum);
       expect(f.runs, [
         [
           'pkexec',
           '/bin/sh',
           '-c',
-          r'pacman -U --noconfirm -- "$1"',
+          ArchInstaller.script,
           'adrop-update',
           pkg,
+          sum,
         ],
         ['systemctl', '--user', 'try-restart', 'adrop'],
+        ['systemctl', '--user', 'is-active', '--quiet', 'adrop'],
       ]);
       expect(f.removed, [pkg]);
       expect(f.started, [
@@ -61,6 +68,15 @@ void main() {
     });
 
     for (final (name, res, want, code) in [
+      (
+        'replaced in the cache',
+        result(
+          65,
+          err: 'adrop-update: /x is not the package that was verified\n',
+        ),
+        'Not installed: adrop-update: /x is not the package that was verified',
+        '',
+      ),
       (
         'dismissed',
         result(126),
@@ -99,7 +115,7 @@ void main() {
       test('pkexec $name: a clear error, nothing else runs', () async {
         final f = Fake([res]);
         await expectLater(
-          f.installer().install(pkg),
+          f.installer().install(pkg, sum),
           throwsA(
             isA<BackendException>()
                 .having((e) => e.message, 'message', want)
@@ -123,7 +139,7 @@ void main() {
         remove: f.removed.add,
       );
       await expectLater(
-        i.install(pkg),
+        i.install(pkg, sum),
         throwsA(
           isA<BackendException>().having(
             (e) => e.message,
@@ -136,13 +152,38 @@ void main() {
       expect(f.quit, isFalse);
     });
 
+    test('installed, but the daemon was not running', () async {
+      final f = Fake([result(0), result(0), result(3)]);
+      await expectLater(
+        f.installer().install(pkg, sum),
+        throwsA(
+          isA<BackendException>().having(
+            (e) => e.message,
+            'message',
+            contains('is not running'),
+          ),
+        ),
+      );
+      expect(f.started, isEmpty);
+      expect(f.quit, isFalse);
+    });
+
+    test('no SHA-256: nothing runs as root', () async {
+      final f = Fake([]);
+      await expectLater(
+        f.installer().install(pkg, ''),
+        throwsA(isA<BackendException>()),
+      );
+      expect(f.runs, isEmpty);
+    });
+
     test('installed, but the daemon did not restart', () async {
       final f = Fake([
         result(0),
         result(1, err: 'Failed to connect to bus: No medium found\n'),
       ]);
       await expectLater(
-        f.installer().install(pkg),
+        f.installer().install(pkg, sum),
         throwsA(
           isA<BackendException>().having(
             (e) => e.message,
@@ -172,6 +213,7 @@ void main() {
             'newer': true,
             'installable': true,
             'path': path,
+            'sha256': sum,
           },
           'line': path,
           'done': true,
@@ -181,7 +223,7 @@ void main() {
 
     test('updateInstall installs the package from the cache', () async {
       daemon = await download(pkg);
-      final f = Fake([result(0), result(0)]);
+      final f = Fake([result(0), result(0), result(0)]);
       await IpcBackend(
         socket: daemon.socket,
         launchInstaller: f.installer().install,
@@ -189,8 +231,28 @@ void main() {
         windows: false,
       ).updateInstall();
       expect(daemon.requests.single, {'cmd': 'update-download'});
-      expect(f.runs.first.last, pkg);
+      expect(f.runs.first.sublist(5), [pkg, sum]);
       expect(f.quit, isTrue);
+    });
+
+    // These tests run in flutter_tester, not /usr/lib/adrop/adrop-gui: the
+    // default installer refuses before anything runs as root.
+    test('a window not from the package installs nothing', () async {
+      daemon = await download(pkg);
+      await expectLater(
+        IpcBackend(
+          socket: daemon.socket,
+          updateDir: '/home/u/.cache/adrop/update',
+          windows: false,
+        ).updateInstall(),
+        throwsA(
+          isA<BackendException>().having(
+            (e) => e.message,
+            'message',
+            contains('not the one of the Arch package'),
+          ),
+        ),
+      );
     });
 
     test('updateInstall installs nothing outside the cache', () async {

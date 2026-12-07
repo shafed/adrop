@@ -36,6 +36,6 @@ func UpdateDownload(dir string) (string, error) {
 	u.Dir = dir
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
-	path, _, err := u.Download(ctx)
+	path, _, _, err := u.Download(ctx)
 	return path, err
 }

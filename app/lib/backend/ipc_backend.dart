@@ -15,7 +15,7 @@ class IpcBackend implements Backend {
   /// [windows] which kind of paths these are (tests).
   IpcBackend({
     this.socket,
-    Future<void> Function(String path)? launchInstaller,
+    Future<void> Function(String path, String sha256)? launchInstaller,
     String? updateDir,
     bool? windows,
   }) : windows = windows ?? Platform.isWindows,
@@ -23,7 +23,7 @@ class IpcBackend implements Backend {
            launchInstaller ??
            ((windows ?? Platform.isWindows)
                ? _startInstaller
-               : ArchInstaller().install),
+               : _installPackage),
        updateDir =
            updateDir ?? _defaultUpdateDir(windows ?? Platform.isWindows);
 
@@ -49,9 +49,25 @@ class IpcBackend implements Backend {
   /// silently and closes this window, which the installer replaces and
   /// starts again; on Linux it installs the Arch package ([ArchInstaller]),
   /// restarts the daemon, starts the new window and closes this one.
-  final Future<void> Function(String path) launchInstaller;
+  final Future<void> Function(String path, String sha256) launchInstaller;
 
-  static Future<void> _startInstaller(String path) async {
+  /// The window of the Arch package (`/usr/bin/adrop-gui` resolves here):
+  /// only it is replaced by `pacman -U`. A window of `make app-install`
+  /// under a packaged daemon would install the package and stay old.
+  static const packagedWindow = '/usr/lib/adrop/adrop-gui';
+
+  static Future<void> _installPackage(String path, String sha256) {
+    if (Platform.resolvedExecutable != packagedWindow) {
+      throw BackendException(
+        'This window is not the one of the Arch package '
+        '(${Platform.resolvedExecutable}): install the update with '
+        '`adrop update install` or from the release page.',
+      );
+    }
+    return ArchInstaller().install(path, sha256);
+  }
+
+  static Future<void> _startInstaller(String path, String _) async {
     await Process.start(path, [
       '/S',
       '/relaunch',
@@ -246,7 +262,7 @@ class IpcBackend implements Backend {
     if (!inDir(path, updateDir, windows: windows)) {
       throw BackendException('The installer is not in $updateDir: $path');
     }
-    await launchInstaller(path);
+    await launchInstaller(path, (r['update']?['sha256'] ?? '') as String);
   }
 
   @override

@@ -178,7 +178,7 @@ void main() {
       final launched = <String>[];
       await IpcBackend(
         socket: daemon.socket,
-        launchInstaller: (p) async => launched.add(p),
+        launchInstaller: (p, _) async => launched.add(p),
         updateDir: r'C:\cache',
         windows: true,
       ).updateInstall();
@@ -199,7 +199,7 @@ void main() {
       await expectLater(
         IpcBackend(
           socket: daemon.socket,
-          launchInstaller: (p) async => launched.add(p),
+          launchInstaller: (p, _) async => launched.add(p),
           updateDir: r'C:\cache',
           windows: true,
         ).updateInstall(),
@@ -218,7 +218,7 @@ void main() {
       await expectLater(
         IpcBackend(
           socket: daemon.socket,
-          launchInstaller: (p) async => launched.add(p),
+          launchInstaller: (p, _) async => launched.add(p),
           updateDir: r'C:\cache',
           windows: true,
         ).updateInstall(),
@@ -237,7 +237,7 @@ void main() {
       await expectLater(
         IpcBackend(
           socket: daemon.socket,
-          launchInstaller: (p) async => launched.add(p),
+          launchInstaller: (p, _) async => launched.add(p),
           updateDir: r'C:\cache',
           windows: true,
         ).updateInstall(),

@@ -179,7 +179,7 @@ func TestCheckNoServer(t *testing.T) {
 func TestUserAgent(t *testing.T) {
 	r := newerRelease(t)
 	u := serve(t, r, "0.1.0", Windows)
-	if _, _, err := u.Download(context.Background()); err != nil {
+	if _, _, _, err := u.Download(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	r.mu.Lock()
@@ -201,7 +201,7 @@ func TestDownload(t *testing.T) {
 	u := serve(t, newerRelease(t), "0.1.0", Windows)
 	// A .part left by an earlier failed run is overwritten.
 	os.WriteFile(filepath.Join(u.Dir, "adrop-windows-setup.exe.part"), []byte("stale junk, longer than the file"), 0o600)
-	path, ver, err := u.Download(context.Background())
+	path, ver, _, err := u.Download(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +217,7 @@ func TestDownload(t *testing.T) {
 
 func TestDownloadAndroid(t *testing.T) {
 	u := serve(t, newerRelease(t), "dev", AndroidArm64)
-	path, ver, err := u.Download(context.Background())
+	path, ver, _, err := u.Download(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +229,7 @@ func TestDownloadAndroid(t *testing.T) {
 func TestDownloadCreatesDir(t *testing.T) {
 	u := serve(t, newerRelease(t), "0.1.0", Windows)
 	u.Dir = filepath.Join(u.Dir, "a", "b")
-	if _, _, err := u.Download(context.Background()); err != nil {
+	if _, _, _, err := u.Download(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -245,7 +245,7 @@ func TestDownloadRefuses(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newerRelease(t)
 			u := serve(t, r, tc.current, tc.platform)
-			if _, _, err := u.Download(context.Background()); err == nil {
+			if _, _, _, err := u.Download(context.Background()); err == nil {
 				t.Fatal("no error")
 			}
 			r.mu.Lock()
@@ -285,7 +285,7 @@ func TestDownloadBadManifest(t *testing.T) {
 				files:    map[string][]byte{},
 			}
 			u := serve(t, r, "0.1.0", Windows)
-			if _, _, err := u.Download(context.Background()); err == nil {
+			if _, _, _, err := u.Download(context.Background()); err == nil {
 				t.Fatal("no error")
 			}
 			r.mu.Lock()
@@ -302,7 +302,7 @@ func TestDownloadSHAMismatch(t *testing.T) {
 	r := newerRelease(t)
 	r.files["v0.2.0/adrop-windows-setup.exe"] = []byte("MZ something else")
 	u := serve(t, r, "0.1.0", Windows)
-	_, _, err := u.Download(context.Background())
+	_, _, _, err := u.Download(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "does not match") {
 		t.Fatalf("err %v", err)
 	}
@@ -314,7 +314,7 @@ func TestDownloadHTTPError(t *testing.T) {
 		r := newerRelease(t)
 		r.fileCode = code
 		u := serve(t, r, "0.1.0", Windows)
-		if _, _, err := u.Download(context.Background()); err == nil {
+		if _, _, _, err := u.Download(context.Background()); err == nil {
 			t.Fatalf("HTTP %d: no error", code)
 		}
 		assertEmpty(t, u.Dir)
@@ -323,7 +323,7 @@ func TestDownloadHTTPError(t *testing.T) {
 
 func TestDownloadManifestHTTPError(t *testing.T) {
 	u := serve(t, &release{status: http.StatusServiceUnavailable}, "0.1.0", Windows)
-	if _, _, err := u.Download(context.Background()); err == nil {
+	if _, _, _, err := u.Download(context.Background()); err == nil {
 		t.Fatal("no error")
 	}
 }
@@ -339,7 +339,7 @@ func TestDownloadOversize(t *testing.T) {
 		files:    map[string][]byte{"v0.2.0/adrop-windows-setup.exe": big},
 	}
 	u := serve(t, r, "0.1.0", Windows)
-	_, _, err := u.Download(context.Background())
+	_, _, _, err := u.Download(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "too large") {
 		t.Fatalf("err %v", err)
 	}
@@ -368,7 +368,7 @@ func TestDownloadOversizeUnannounced(t *testing.T) {
 	defer srv.Close()
 	u := Updater{Version: "0.1.0", Platform: Windows, Manifest: srv.URL + "/latest.json",
 		Releases: srv.URL + "/download/", Client: srv.Client(), Dir: t.TempDir()}
-	_, _, err := u.Download(context.Background())
+	_, _, _, err := u.Download(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "too large") {
 		t.Fatalf("err %v", err)
 	}
@@ -379,7 +379,7 @@ func TestDownloadCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	u := serve(t, newerRelease(t), "0.1.0", Windows)
-	if _, _, err := u.Download(ctx); err == nil {
+	if _, _, _, err := u.Download(ctx); err == nil {
 		t.Fatal("no error with a canceled context")
 	}
 	assertEmpty(t, u.Dir)

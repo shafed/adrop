@@ -185,7 +185,7 @@ adrop $version
 
 - Windows 10/11: adrop-windows-setup.exe (per user, no administrator rights)
 - Android 10+ (arm64): adrop-android-arm64.apk
-- Arch Linux: adrop-arch-x86_64.pkg.tar.zst — \`sudo pacman -U adrop-arch-x86_64.pkg.tar.zst\`, then \`systemctl --user enable --now adrop\`; later updates install from the window or \`adrop update install\`
+- Arch Linux: adrop-arch-x86_64.pkg.tar.zst — \`sudo pacman -U adrop-arch-x86_64.pkg.tar.zst\`, then \`systemctl --user daemon-reload && systemctl --user enable --now adrop\`; later updates install from the window or \`adrop update install\`. An earlier \`make install\` in ~/.local shadows the package: remove it first (\`make uninstall app-uninstall\` in the repository)
 - Linux x86_64: adrop-linux-amd64.tar.gz — the adrop binary (CLI and daemon); the window: make app-install
 NOTES
 )

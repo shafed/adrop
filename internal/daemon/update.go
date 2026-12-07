@@ -46,7 +46,7 @@ func (d *Daemon) UpdateDownload(ctx context.Context) (ipc.UpdateInfo, error) {
 	if !downloads(d.updater.Platform) {
 		return ipc.UpdateInfo{}, fmt.Errorf("updates install here from the release page: %s", update.PageURL)
 	}
-	path, ver, err := d.updater.Download(ctx)
+	path, ver, sum, err := d.updater.Download(ctx)
 	if err != nil {
 		return ipc.UpdateInfo{}, fmt.Errorf("update download: %w", err)
 	}
@@ -58,6 +58,7 @@ func (d *Daemon) UpdateDownload(ctx context.Context) (ipc.UpdateInfo, error) {
 		Installable: true,
 		Page:        update.PageURL,
 		Path:        path,
+		SHA256:      sum,
 	}, nil
 }
 

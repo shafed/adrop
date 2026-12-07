@@ -87,7 +87,7 @@ func updateInstall(w io.Writer) error {
 		// pacman -U as root through pkexec, then the daemon restarts as the
 		// new version; this process has nothing left to replace.
 		fmt.Fprintf(w, "installing %s: pkexec asks for the administrator password\n", info.Latest)
-		if err := installPackage(info.Path); err != nil {
+		if err := installPackage(info.Path, info.SHA256); err != nil {
 			return err
 		}
 		fmt.Fprintf(w, "installed %s and restarted the daemon (systemctl --user try-restart adrop); reopen the window if it is open\n", info.Latest)
