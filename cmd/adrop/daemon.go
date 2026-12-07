@@ -17,7 +17,18 @@ import (
 )
 
 // runDaemon starts the resident process and blocks until SIGINT/SIGTERM.
-func runDaemon(args []string) error {
+func runDaemon(args []string) (err error) {
+	out := logOutput()
+	logger := log.New(out, "adrop: ", log.LstdFlags)
+	// Without a console (Windows) the error main prints goes nowhere: the
+	// reason the daemon stopped goes to its log as well.
+	if out != io.Writer(os.Stderr) {
+		defer func() {
+			if err != nil {
+				logger.Printf("daemon stopped: %v", err)
+			}
+		}()
+	}
 	store, err := config.Open("")
 	if err != nil {
 		return err
@@ -35,7 +46,7 @@ func runDaemon(args []string) error {
 		AdvertiseIP: os.Getenv("ADROP_ADVERTISE_IP"),
 		DownloadDir: os.Getenv("ADROP_DOWNLOAD_DIR"),
 		RelayAddr:   os.Getenv("ADROP_RELAY"),
-		Logger:      log.New(logOutput(), "adrop: ", log.LstdFlags),
+		Logger:      logger,
 		TapPair:     os.Getenv("ADROP_TAP_PAIR") == "1",
 		Reticulum:   os.Getenv("ADROP_RNS") == "1",
 		RNSHubs:     splitList(os.Getenv("ADROP_RNS_HUBS")),
