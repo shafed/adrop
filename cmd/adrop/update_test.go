@@ -67,6 +67,9 @@ func withInstalls(t *testing.T, on bool, start func(string) error) {
 	t.Cleanup(func() { installsUpdates, startInstaller = oldOn, oldStart })
 }
 
+// installerPath is where the daemon puts the installer: the update cache.
+var installerPath = filepath.Join(update.New(update.Windows).Dir, "adrop-windows-setup.exe")
+
 func checkAnswer(info ipc.UpdateInfo) func(ipc.Request) []ipc.Response {
 	return func(req ipc.Request) []ipc.Response {
 		switch req.Cmd {
@@ -74,7 +77,7 @@ func checkAnswer(info ipc.UpdateInfo) func(ipc.Request) []ipc.Response {
 			return []ipc.Response{{Update: &info, Done: true}}
 		case ipc.CmdUpdateDownload:
 			i := info
-			i.Path = `C:\cache\adrop-windows-setup.exe`
+			i.Path = installerPath
 			return []ipc.Response{{Line: "downloading the update"}, {Update: &i, Line: i.Path, Done: true}}
 		}
 		return []ipc.Response{{Err: "unknown command", Done: true}}
@@ -124,7 +127,7 @@ func TestUpdateInstallWindows(t *testing.T) {
 	if err := updateInstall(&out); err != nil {
 		t.Fatal(err)
 	}
-	if started != `C:\cache\adrop-windows-setup.exe` {
+	if started != installerPath {
 		t.Errorf("started %q", started)
 	}
 	if got := cmds.get(); len(got) != 1 || got[0] != ipc.CmdUpdateDownload {
@@ -156,5 +159,18 @@ func TestUpdateInstallElsewhere(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), update.PageURL) || len(cmds.get()) != 0 {
 		t.Errorf("output %q, commands %v", out.String(), cmds.get())
+	}
+}
+
+func TestUpdateInstallRefusesForeignPath(t *testing.T) {
+	started := false
+	withInstalls(t, true, func(string) error { started = true; return nil })
+	fakeDaemon(t, func(r ipc.Request) []ipc.Response {
+		return []ipc.Response{{Update: &ipc.UpdateInfo{Newer: true, Installable: true,
+			Path: filepath.Join(t.TempDir(), "adrop-windows-setup.exe")}, Done: true}}
+	})
+	var out strings.Builder
+	if err := updateInstall(&out); err == nil || started {
+		t.Fatalf("err %v, started %v", err, started)
 	}
 }

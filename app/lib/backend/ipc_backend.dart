@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../ui/paths.dart';
 import 'backend.dart';
 import 'models.dart';
 
@@ -9,10 +10,22 @@ import 'models.dart';
 /// socket; a request, then responses until one has "done".
 class IpcBackend implements Backend {
   /// [socket] overrides the daemon's socket path and [launchInstaller] what
-  /// is done with a downloaded installer (tests).
-  IpcBackend({this.socket, this.launchInstaller = _startInstaller});
+  /// is done with a downloaded installer and [updateDir] where it must lie
+  /// (tests).
+  IpcBackend({
+    this.socket,
+    this.launchInstaller = _startInstaller,
+    String? updateDir,
+  }) : updateDir = updateDir ?? _defaultUpdateDir;
 
   final String? socket;
+
+  /// The daemon's download folder (Go's os.UserCacheDir()\adrop\update):
+  /// the only place an installer is started from.
+  final String updateDir;
+
+  static String get _defaultUpdateDir =>
+      '${Platform.environment['LOCALAPPDATA'] ?? ''}\\adrop\\update';
 
   /// Starts the downloaded installer; the default runs it silently (Windows)
   /// and closes this window, which the installer replaces and starts again.
@@ -203,6 +216,11 @@ class IpcBackend implements Backend {
     final path = (r['update']?['path'] ?? '') as String;
     if (path.isEmpty) {
       throw BackendException('The daemon did not return the installer.');
+    }
+    // The answer comes over a local port: a process holding it must not
+    // choose what this window starts.
+    if (!inDir(path, updateDir)) {
+      throw BackendException('The installer is not in $updateDir: $path');
     }
     await launchInstaller(path);
   }

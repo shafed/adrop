@@ -149,9 +149,31 @@ void main() {
       await IpcBackend(
         socket: daemon.socket,
         launchInstaller: (p) async => launched.add(p),
+        updateDir: r'C:\cache',
       ).updateInstall();
       expect(daemon.requests.single, {'cmd': 'update-download'});
       expect(launched, [r'C:\cache\adrop-windows-setup.exe']);
+    });
+
+    test('updateInstall launches nothing outside the update folder', () async {
+      daemon = await FakeDaemon.start(
+        (req) => [
+          {
+            'update': {'path': r'C:\Users\x\evil.exe'},
+            'done': true,
+          },
+        ],
+      );
+      final launched = <String>[];
+      await expectLater(
+        IpcBackend(
+          socket: daemon.socket,
+          launchInstaller: (p) async => launched.add(p),
+          updateDir: r'C:\cache',
+        ).updateInstall(),
+        throwsA(isA<BackendException>()),
+      );
+      expect(launched, isEmpty);
     });
 
     test('updateInstall launches nothing when the download failed', () async {
@@ -165,6 +187,7 @@ void main() {
         IpcBackend(
           socket: daemon.socket,
           launchInstaller: (p) async => launched.add(p),
+          updateDir: r'C:\cache',
         ).updateInstall(),
         throwsA(isA<BackendException>()),
       );
@@ -182,6 +205,7 @@ void main() {
         IpcBackend(
           socket: daemon.socket,
           launchInstaller: (p) async => launched.add(p),
+          updateDir: r'C:\cache',
         ).updateInstall(),
         throwsA(isA<BackendException>()),
       );

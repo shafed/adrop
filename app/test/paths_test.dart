@@ -40,4 +40,15 @@ void main() {
       );
     });
   });
+
+  test('inDir: only a file directly inside the folder', () {
+    const dir = r'C:\Users\u\AppData\Local\adrop\update';
+    expect(inDir('$dir\\adrop-windows-setup.exe', dir), isTrue);
+    expect(inDir(r'c:\users\U\appdata\local\adrop\update\a.exe', dir), isTrue);
+    expect(inDir('$dir\\sub\\a.exe', dir), isFalse);
+    expect(inDir('$dir\\..\\a.exe', dir), isFalse);
+    expect(inDir(r'C:\Windows\a.exe', dir), isFalse);
+    expect(inDir('a.exe', dir), isFalse);
+    expect(inDir('', dir), isFalse);
+  });
 }

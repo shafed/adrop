@@ -70,6 +70,11 @@ func updateInstall(w io.Writer) error {
 	if info == nil || info.Path == "" {
 		return fmt.Errorf("the daemon did not return the installer")
 	}
+	// Only the installer in the update cache: the answer comes over a local
+	// port, and a process holding it must not choose what this one starts.
+	if dir := update.New(update.Windows).Dir; !update.InDir(info.Path, dir) {
+		return fmt.Errorf("the daemon named an installer outside %s: %s", dir, info.Path)
+	}
 	fmt.Fprintf(w, "installing %s\n", info.Latest)
 	// The installer stops the daemon and this window, replaces the files and
 	// starts them again (/relaunch); this process must be gone by then.
