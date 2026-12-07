@@ -145,6 +145,7 @@ class MainActivity : FlutterActivity() {
                         "rename" -> Core.require().rename(call.argument<String>("target"), call.argument<String>("name")).let { null }
                         "revoke" -> Core.require().revoke(call.arguments as String).let { null }
                         "showPairing" -> Core.require().run { openPairWindow(300); pairingURI() }
+                        "hidePairing" -> Core.node?.closePairWindow().let { null }
                         "pair" -> Core.require().pair(call.arguments as String)
                         "pairWith" -> Core.require().pairWith(call.arguments as String)
                         "pendingPairs" -> Core.require().pendingPairs()

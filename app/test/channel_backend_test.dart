@@ -129,5 +129,35 @@ void main() {
       expect(lines, ['adrop://pair?d=x', 'paired with pc']);
       s.close();
     });
+
+    test('leaving the page closes the pairing window', () async {
+      a = FakeActivity((call) async {
+        if (call.method == 'showPairing') return 'adrop://pair?d=x';
+        return null;
+      });
+      final s = ChannelBackend().showPairing();
+      s.lines.listen((_) {});
+      await pumpEventQueue();
+      s.close();
+      await pumpEventQueue();
+      expect(a.calls, ['showPairing', 'hidePairing']);
+    });
+
+    test('leaving early closes the window after it opens', () async {
+      final uri = Completer<Object?>();
+      a = FakeActivity((call) async {
+        if (call.method == 'showPairing') return uri.future;
+        return null;
+      });
+      final s = ChannelBackend().showPairing();
+      s.lines.listen((_) {});
+      await pumpEventQueue();
+      s.close();
+      await pumpEventQueue();
+      expect(a.calls, ['showPairing'], reason: 'hide must not overtake show');
+      uri.complete('adrop://pair?d=x');
+      await pumpEventQueue();
+      expect(a.calls, ['showPairing', 'hidePairing']);
+    });
   });
 }

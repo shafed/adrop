@@ -141,15 +141,23 @@ class ChannelBackend implements Backend {
   Future<void> open(String path) => _call('open', path);
 }
 
+/// The QR window the core opens for 'showPairing' lasts while the page shows
+/// the code: close() ends it with 'hidePairing', as `adrop pair show` ends it
+/// with its connection. Kotlin runs calls on a thread pool, so 'hidePairing'
+/// goes only after 'showPairing' has answered, or it could run first.
 class _ChannelPairSession implements PairSession {
-  _ChannelPairSession(ChannelBackend b) {
+  _ChannelPairSession(this._b) {
     () async {
       try {
-        final uri = await b._call<String>('showPairing');
+        final uri = await _b._call<String>('showPairing');
+        _opened = true;
         // The page may have been left while the core answered.
-        if (_lines.isClosed) return;
+        if (_lines.isClosed) {
+          _hide();
+          return;
+        }
         _lines.add(uri);
-        _sub = b.events().where((e) => e.kind == 'paired').listen((e) {
+        _sub = _b.events().where((e) => e.kind == 'paired').listen((e) {
           if (!_lines.isClosed) _lines.add('paired with ${e.peer}');
         });
       } catch (e) {
@@ -158,8 +166,12 @@ class _ChannelPairSession implements PairSession {
     }();
   }
 
+  final ChannelBackend _b;
   final _lines = StreamController<String>();
   StreamSubscription<AdropEvent>? _sub;
+  bool _opened = false;
+
+  void _hide() => _b._call<void>('hidePairing').catchError((_) {});
 
   @override
   Stream<String> get lines => _lines.stream;
@@ -167,6 +179,8 @@ class _ChannelPairSession implements PairSession {
   @override
   void close() {
     _sub?.cancel();
-    if (!_lines.isClosed) _lines.close();
+    if (_lines.isClosed) return;
+    _lines.close();
+    if (_opened) _hide();
   }
 }
