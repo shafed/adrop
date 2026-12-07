@@ -306,10 +306,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// window this replaces.
   bool _onKey(KeyEvent e) {
     // Esc goes back from the pairing, devices and queue pages, as it closed
-    // those dialogs in the window this replaces.
+    // those dialogs in the window this replaces. Dialogs on top are left to
+    // themselves: a pairing request must be answered, not declined by Esc.
     if (e is KeyDownEvent &&
         e.logicalKey == LogicalKeyboardKey.escape &&
         ModalRoute.of(context)?.isCurrent != true) {
+      Route<dynamic>? top;
+      Navigator.of(context).popUntil((r) {
+        top = r; // the predicate holds at once: this only reads the top
+        return true;
+      });
+      if (top is! PageRoute) return false;
       Navigator.of(context).maybePop();
       return true;
     }

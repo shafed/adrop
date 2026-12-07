@@ -172,4 +172,32 @@ void main() {
     await t.pump(const Duration(seconds: 10));
     expect(b.subscribes, atDispose, reason: 'no subscription after dispose');
   });
+
+  testWidgets('Esc does not decline a pairing request', (t) async {
+    final b = HomeFake();
+    await pump(t, b);
+    b.live!.add(pairRequest());
+    await t.pumpAndSettle();
+    expect(find.text('Pair with tablet?'), findsOneWidget);
+
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.text('Pair with tablet?'), findsOneWidget);
+    expect(b.confirms, isEmpty);
+    await unmount(t);
+  });
+
+  testWidgets('Esc still goes back from a page', (t) async {
+    final b = HomeFake();
+    await pump(t, b);
+    final nav = t.state<NavigatorState>(find.byType(Navigator));
+    nav.push(MaterialPageRoute<void>(builder: (_) => const Text('inner page')));
+    await t.pumpAndSettle();
+    expect(find.text('inner page'), findsOneWidget);
+
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.text('inner page'), findsNothing);
+    await unmount(t);
+  });
 }
