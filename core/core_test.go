@@ -154,3 +154,29 @@ func TestPairDropsPeerThatDidNotAccept(t *testing.T) {
 		t.Fatalf("an unconfirmed peer stayed trusted: %s", n.Devices())
 	}
 }
+
+// Leaving the Pair page closes the QR window: a device that scans the code
+// afterwards is not trusted, while one that scans it in time is.
+func TestClosePairWindow(t *testing.T) {
+	a, _, _ := startNode(t, "phone")
+	uri, err := a.PairingURI()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	early, _, _ := startNode(t, "early")
+	a.OpenPairWindow(300)
+	if _, err := early.Pair(uri); err != nil {
+		t.Fatalf("pair inside the window: %v", err)
+	}
+
+	a.OpenPairWindow(300)
+	a.ClosePairWindow()
+	late, _, _ := startNode(t, "late")
+	if _, err := late.Pair(uri); err == nil {
+		t.Fatal("pair succeeded after the window was closed")
+	}
+	if strings.Contains(a.Devices(), late.Fingerprint()) {
+		t.Fatal("a trusted a device that scanned a closed window")
+	}
+}
