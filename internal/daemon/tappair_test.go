@@ -10,7 +10,6 @@ import (
 
 	"github.com/shafed/adrop/internal/config"
 	"github.com/shafed/adrop/internal/ipc"
-	"github.com/shafed/adrop/internal/proto"
 	"github.com/shafed/adrop/internal/transport"
 )
 
@@ -180,32 +179,3 @@ func TestTapPairingManInTheMiddleChangesCodes(t *testing.T) {
 type nobody struct{}
 
 func (nobody) IsTrusted(string) (string, bool) { return "", false }
-
-// Strangers on the LAN cannot pile up pairing requests: inbound tap pairings
-// waiting at once are capped, and the rest are turned away.
-func TestInboundTapPairingsAreCapped(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	b := newTapDaemon(t, ctx, "b")
-	const n = maxInboundTapPairs + 4
-	for i := range n {
-		st, err := config.Open(t.TempDir())
-		if err != nil {
-			t.Fatal(err)
-		}
-		conn, _, err := transport.DialPair(ctx, b.d.tcpAddr, st.Certificate())
-		if err != nil {
-			t.Fatalf("dial %d: %v", i, err)
-		}
-		defer conn.Close()
-		if err := proto.WriteControl(conn, proto.Header{
-			Type: proto.TypePairRequest, Version: proto.ProtocolVersion, Name: "x",
-		}); err != nil {
-			t.Fatalf("request %d: %v", i, err)
-		}
-	}
-	time.Sleep(500 * time.Millisecond)
-	if got := len(b.d.PendingPairs()); got > maxInboundTapPairs {
-		t.Fatalf("%d inbound pairings pending, want at most %d", got, maxInboundTapPairs)
-	}
-}

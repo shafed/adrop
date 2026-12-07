@@ -25,10 +25,6 @@ import (
 // tapPairTimeout bounds how long a tap pairing waits for the two answers.
 const tapPairTimeout = 2 * time.Minute
 
-// maxInboundTapPairs caps the inbound tap pairings in progress at once: they
-// come from hosts nobody has vouched for yet.
-const maxInboundTapPairs = 4
-
 var (
 	errPairDeclined     = errors.New("pairing declined on this device")
 	errPeerDeclined     = errors.New("pairing declined on the other device")
@@ -110,12 +106,6 @@ func (d *Daemon) PairWith(ctx context.Context, addr string, onCode func(ipc.Pair
 
 // handleTapPair serves an inbound tap-pairing connection (ALPN PairALPN).
 func (d *Daemon) handleTapPair(ctx context.Context, conn *tls.Conn, fp string) {
-	if d.tapInbound.Add(1) > maxInboundTapPairs {
-		d.tapInbound.Add(-1)
-		d.logger.Printf("tap pairing: %d already in progress, turning %s away", maxInboundTapPairs, fp[:16])
-		return
-	}
-	defer d.tapInbound.Add(-1)
 	peer, err := readPairRequest(conn)
 	if err != nil {
 		d.logger.Printf("tap pairing: %v", err)

@@ -12,7 +12,6 @@ import (
 	"os"
 	"sort"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/shafed/adrop/internal/clipboard"
@@ -77,8 +76,6 @@ type Daemon struct {
 	tapPair  bool
 	tapMu    sync.Mutex
 	tapPairs map[string]*pendingPair
-	// tapInbound counts inbound tap pairings in progress (maxInboundTapPairs).
-	tapInbound atomic.Int32
 
 	// nearby holds the adrop devices mDNS currently announces, by service
 	// name. Guarded by nearbyMu.
