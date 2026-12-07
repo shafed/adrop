@@ -24,20 +24,24 @@ object Share {
 
     /**
      * Copies the installed APK (applicationInfo.sourceDir) to
-     * cacheDir/share/adrop-<version>.apk, once per version, and offers it
+     * cacheDir/share/adrop-<version>.apk, once per install, and offers it
      * to other apps with a read grant on its content URI.
      */
     fun apk(activity: Activity, version: String) {
         val name = "adrop-${version.replace(Regex("[^A-Za-z0-9._+-]"), "_").ifEmpty { "app" }}.apk"
         val dir = File(activity.cacheDir, DIR)
         val copy = File(dir, name)
+        val src = File(activity.applicationInfo.sourceDir)
         try {
-            if (!copy.exists()) {
+            // A copy of the same version is reused only when it is of this
+            // install: a reinstalled build of one versionName is another file.
+            val fresh = copy.exists() && copy.length() == src.length() && copy.lastModified() >= src.lastModified()
+            if (!fresh) {
                 dir.mkdirs()
                 // Older versions' copies are of no use any more.
                 dir.listFiles()?.forEach { it.delete() }
                 val tmp = File(dir, "$name.tmp")
-                File(activity.applicationInfo.sourceDir).inputStream().use { input ->
+                src.inputStream().use { input ->
                     tmp.outputStream().use { input.copyTo(it) }
                 }
                 if (!tmp.renameTo(copy)) throw IOException("rename $tmp")
