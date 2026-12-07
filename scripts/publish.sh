@@ -4,7 +4,7 @@
 # looks (internal/update):
 #
 #   releases/latest/download/latest.json
-#     {"version": "0.2.0", "code": 2000000, "date": "2026-12-06",
+#     {"version": "0.2.0", "code": 200000, "date": "2026-12-06",
 #      "files": {"windows":       {"file": "adrop-windows-setup.exe", "sha256": "…"},
 #                "android-arm64": {"file": "adrop-android-arm64.apk", "sha256": "…"}}}
 #   releases/download/v<version>/<file>
@@ -25,8 +25,8 @@
 #      `gh workflow run release.yml -f ref=vX.Y.Z`); its BUILD file must name
 #      this version and commit;
 #   3. the APK is built here (make app-android: the Android signing key is
-#      local) with the version passed as ADROP_VERSION, ADROP_BUILD_NAME and
-#      ADROP_BUILD_NUMBER, and is refused unless aapt2 reads exactly that
+#      local) with VERSION=<version>, from which the Makefile derives the core's
+#      version, --build-name and --build-number, and is refused unless aapt2 reads exactly that
 #      versionName and versionCode from it — an APK with a lower code than
 #      latest.json would offer the same update forever;
 #   4. the release is made as a DRAFT, its assets are compared with the staged
@@ -125,7 +125,7 @@ if [[ -n ${ADROP_PUBLISH_APK:-} ]]; then
   apk=$ADROP_PUBLISH_APK
   printf 'publish: APK %s (ADROP_PUBLISH_APK)\n' "$apk"
 else
-  ADROP_VERSION=$version ADROP_BUILD_NAME=$version ADROP_BUILD_NUMBER=$code make app-android ||
+  make app-android VERSION="$version" ||
     die "make app-android failed"
   apk=$root/app/build/app/outputs/flutter-apk/app-release.apk
 fi
@@ -138,7 +138,7 @@ fi
 [[ -n $aapt2 ]] || die "no aapt2 (PATH or \$ANDROID_HOME/build-tools): it checks the APK's version"
 badging=$("$aapt2" dump badging "$apk" 2>/dev/null | sed -n '1{/^package:/p}') || true
 [[ $badging == *" versionCode='$code' "* && $badging == *" versionName='$version' "* ]] ||
-  die "the APK is not versioned $version/$code: ${badging:-aapt2 cannot read $apk} (make app-android must pass ADROP_BUILD_NAME/ADROP_BUILD_NUMBER to flutter build apk as --build-name/--build-number)"
+  die "the APK is not versioned $version/$code: ${badging:-aapt2 cannot read $apk} (make app-android VERSION=... must pass --build-name/--build-number to flutter build apk)"
 printf 'publish: APK %s\n' "${badging#package: }"
 
 # --- staged files and latest.json ------------------------------------------------

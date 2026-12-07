@@ -74,7 +74,7 @@ windows:
 # window-windows job of .github/workflows/release.yml):
 #   make windows-installer ADROP_WINDOW_WINDOWS=<dir with adrop-gui.exe>
 windows-installer:
-	ADROP_WINDOW_WINDOWS="$(ADROP_WINDOW_WINDOWS)" bash scripts/package-windows.sh "$$(bash scripts/version.sh)"
+	ADROP_WINDOW_WINDOWS="$(ADROP_WINDOW_WINDOWS)" bash scripts/package-windows.sh "$(VERSION)"
 
 # Everything scripts/publish.sh does for the tag at HEAD (CI artifact, APK,
 # latest.json) except creating the GitHub release.

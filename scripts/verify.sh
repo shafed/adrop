@@ -72,6 +72,7 @@ run_check build-nocgo env CGO_ENABLED=0 go build ./...
 run_check test go test -race ./...
 if [ $app = yes ]; then
   run_check app bash -c 'cd app && "${FLUTTER:-flutter}" analyze'
+  run_check app-test bash -c 'cd app && "${FLUTTER:-flutter}" test'
 fi
 
 printf '\n== SUMMARY ==\n%s\n' "$(printf '%s\n' "${results[@]}")"
