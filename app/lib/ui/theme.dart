@@ -369,7 +369,10 @@ class AdropBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    final canPop = Navigator.of(context).canPop();
+    // This page's own route, as AppBar asks it: Navigator.canPop() is true
+    // on Home too while another page is over it or still animating away,
+    // and Home rebuilds then (events), which showed a Back arrow on it.
+    final canPop = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Material(
