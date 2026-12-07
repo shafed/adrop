@@ -41,6 +41,10 @@ object Updater {
     @Volatile
     var front: Activity? = null
 
+    // One install at a time: the Settings row forgets that it is busy when the
+    // page is left, and a second install would share the download and result.
+    private val installing = java.util.concurrent.atomic.AtomicBoolean(false)
+
     /**
      * Downloads the newer APK and hands it to the system installer, then
      * waits for the system's answer. Returns when the install went on (the
@@ -48,6 +52,17 @@ object Updater {
      * Runs on a worker thread: the download and the wait block.
      */
     fun install(activity: Activity) {
+        if (!installing.compareAndSet(false, true)) {
+            throw CodedException("update-busy", "an update is already being installed")
+        }
+        try {
+            installOnce(activity)
+        } finally {
+            installing.set(false)
+        }
+    }
+
+    private fun installOnce(activity: Activity) {
         if (!activity.packageManager.canRequestPackageInstalls()) {
             activity.runOnUiThread {
                 activity.startActivity(
