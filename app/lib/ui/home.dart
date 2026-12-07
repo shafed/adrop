@@ -434,12 +434,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _refresh();
   }
 
+  /// On Windows the daemon is started detached: it runs for good, so waiting
+  /// for it to exit (Process.run) would never end. It is looked for where
+  /// the installer puts it, not only on PATH.
   Future<void> _startDaemon() async {
-    final r = Platform.isWindows
-        ? await Process.run('adrop-daemon.exe', ['daemon'], runInShell: true)
-        : await Process.run('systemctl', ['--user', 'start', 'adrop']);
-    if (r.exitCode != 0) _toast('systemctl: ${r.stderr}');
+    try {
+      if (Platform.isWindows) {
+        final exe = daemonExe(
+          Platform.resolvedExecutable,
+          (p) => File(p).existsSync(),
+        );
+        await Process.start(exe, ['daemon'], mode: ProcessStartMode.detached);
+      } else {
+        final r = await Process.run('systemctl', ['--user', 'start', 'adrop']);
+        if (r.exitCode != 0) _toast('systemctl: ${'${r.stderr}'.trim()}');
+      }
+    } on ProcessException catch (e) {
+      _toast('Could not start the daemon: ${e.executable}: ${e.message}');
+    }
     await Future.delayed(const Duration(seconds: 1));
+    if (!mounted) return;
     _refresh();
     _subscribe();
   }
@@ -991,7 +1005,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (b is ChannelBackend) {
       await (b as ChannelBackend).open(path);
     } else {
-      await Process.run(Platform.isWindows ? 'explorer' : 'xdg-open', [path]);
+      try {
+        await Process.run(Platform.isWindows ? 'explorer' : 'xdg-open', [path]);
+      } on ProcessException catch (e) {
+        _toast('Could not open $path: ${e.message}');
+      }
     }
   }
 
