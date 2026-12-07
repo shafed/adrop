@@ -145,12 +145,15 @@ class _ChannelPairSession implements PairSession {
   _ChannelPairSession(ChannelBackend b) {
     () async {
       try {
-        _lines.add(await b._call<String>('showPairing'));
+        final uri = await b._call<String>('showPairing');
+        // The page may have been left while the core answered.
+        if (_lines.isClosed) return;
+        _lines.add(uri);
         _sub = b.events().where((e) => e.kind == 'paired').listen((e) {
-          _lines.add('paired with ${e.peer}');
+          if (!_lines.isClosed) _lines.add('paired with ${e.peer}');
         });
       } catch (e) {
-        _lines.addError(e);
+        if (!_lines.isClosed) _lines.addError(e);
       }
     }();
   }

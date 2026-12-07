@@ -93,4 +93,41 @@ void main() {
       await sub.cancel();
     });
   });
+
+  group('ChannelBackend pairing session', () {
+    late FakeActivity a;
+    tearDown(() => a.stop());
+
+    test('closing before the code arrives throws nothing', () async {
+      final uri = Completer<Object?>();
+      a = FakeActivity((call) async {
+        if (call.method == 'showPairing') return uri.future;
+        return null;
+      });
+      final errors = <Object>[];
+      await runZonedGuarded(() async {
+        final s = ChannelBackend().showPairing();
+        s.lines.listen((_) {}, onError: (_) {});
+        s.close();
+        uri.complete('adrop://pair?d=x');
+        await pumpEventQueue();
+      }, (e, _) => errors.add(e));
+      expect(errors, isEmpty);
+    });
+
+    test('a paired event reaches the session', () async {
+      a = FakeActivity((call) async {
+        if (call.method == 'showPairing') return 'adrop://pair?d=x';
+        return null;
+      });
+      final s = ChannelBackend().showPairing();
+      final lines = <String>[];
+      s.lines.listen(lines.add);
+      await pumpEventQueue();
+      a.push({'kind': 'paired', 'peer': 'pc'});
+      await pumpEventQueue();
+      expect(lines, ['adrop://pair?d=x', 'paired with pc']);
+      s.close();
+    });
+  });
 }
