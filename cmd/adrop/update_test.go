@@ -61,23 +61,34 @@ func fakeDaemon(t *testing.T, answer func(ipc.Request) []ipc.Response) *commands
 	return cmds
 }
 
-func withInstalls(t *testing.T, on bool, start func(string) error) {
-	oldOn, oldStart := installsUpdates, startInstaller
-	installsUpdates, startInstaller = on, start
-	t.Cleanup(func() { installsUpdates, startInstaller = oldOn, oldStart })
+// withInstalls makes this client one of platform, with start for the Windows
+// installer and pkg for the Arch package.
+func withInstalls(t *testing.T, platform string, start, pkg func(string) error) {
+	oldPlatform, oldStart, oldPkg := clientPlatform, startInstaller, installPackage
+	clientPlatform = func() string { return platform }
+	startInstaller, installPackage = start, pkg
+	t.Cleanup(func() { clientPlatform, startInstaller, installPackage = oldPlatform, oldStart, oldPkg })
 }
 
-// installerPath is where the daemon puts the installer: the update cache.
-var installerPath = filepath.Join(update.New(update.Windows).Dir, "adrop-windows-setup.exe")
+// installerPath and packagePath are where the daemon puts the downloads: the
+// update cache.
+var (
+	installerPath = filepath.Join(update.New(update.Windows).Dir, "adrop-windows-setup.exe")
+	packagePath   = filepath.Join(update.New(update.Arch).Dir, "adrop-arch-x86_64.pkg.tar.zst")
+)
 
 func checkAnswer(info ipc.UpdateInfo) func(ipc.Request) []ipc.Response {
+	return downloadAnswer(info, installerPath)
+}
+
+func downloadAnswer(info ipc.UpdateInfo, path string) func(ipc.Request) []ipc.Response {
 	return func(req ipc.Request) []ipc.Response {
 		switch req.Cmd {
 		case ipc.CmdUpdateCheck:
 			return []ipc.Response{{Update: &info, Done: true}}
 		case ipc.CmdUpdateDownload:
 			i := info
-			i.Path = installerPath
+			i.Path = path
 			return []ipc.Response{{Line: "downloading the update"}, {Update: &i, Line: i.Path, Done: true}}
 		}
 		return []ipc.Response{{Err: "unknown command", Done: true}}
@@ -88,15 +99,18 @@ func TestUpdateCheckPrints(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		info     ipc.UpdateInfo
-		installs bool
+		platform string
 		want     string
 	}{
-		{"up to date", ipc.UpdateInfo{Current: "0.2.0", Latest: "0.2.0", Page: update.PageURL}, true, "up to date"},
-		{"windows", ipc.UpdateInfo{Current: "0.1.0", Latest: "0.2.0", Newer: true, Installable: true, Page: update.PageURL}, true, "adrop update install"},
-		{"linux", ipc.UpdateInfo{Current: "0.1.0", Latest: "0.2.0", Newer: true, Page: update.PageURL}, false, update.PageURL},
+		{"up to date", ipc.UpdateInfo{Current: "0.2.0", Latest: "0.2.0", Page: update.PageURL}, update.Windows, "up to date"},
+		{"windows", ipc.UpdateInfo{Current: "0.1.0", Latest: "0.2.0", Newer: true, Installable: true, Page: update.PageURL}, update.Windows, "adrop update install"},
+		{"arch", ipc.UpdateInfo{Current: "0.1.0", Latest: "0.2.0", Newer: true, Installable: true, Page: update.PageURL}, update.Arch, "adrop update install"},
+		{"linux", ipc.UpdateInfo{Current: "0.1.0", Latest: "0.2.0", Newer: true, Page: update.PageURL}, "linux", update.PageURL},
+		// The daemon is the package's, this CLI is a ~/.local one.
+		{"linux client of an arch daemon", ipc.UpdateInfo{Current: "0.1.0", Latest: "0.2.0", Newer: true, Installable: true, Page: update.PageURL}, "linux", update.PageURL},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			withInstalls(t, tc.installs, nil)
+			withInstalls(t, tc.platform, nil, nil)
 			fakeDaemon(t, checkAnswer(tc.info))
 			var out strings.Builder
 			if err := updateCheck(&out); err != nil {
@@ -121,7 +135,7 @@ func TestUpdateCheckDaemonError(t *testing.T) {
 
 func TestUpdateInstallWindows(t *testing.T) {
 	var started string
-	withInstalls(t, true, func(p string) error { started = p; return nil })
+	withInstalls(t, update.Windows, func(p string) error { started = p; return nil }, nil)
 	cmds := fakeDaemon(t, checkAnswer(ipc.UpdateInfo{Current: "0.1.0", Latest: "0.2.0", Newer: true, Installable: true}))
 	var out strings.Builder
 	if err := updateInstall(&out); err != nil {
@@ -137,7 +151,8 @@ func TestUpdateInstallWindows(t *testing.T) {
 
 func TestUpdateInstallDownloadFails(t *testing.T) {
 	started := false
-	withInstalls(t, true, func(string) error { started = true; return nil })
+	start := func(string) error { started = true; return nil }
+	withInstalls(t, update.Windows, start, start)
 	fakeDaemon(t, func(ipc.Request) []ipc.Response {
 		return []ipc.Response{{Err: "update download: sha256 mismatch", Done: true}}
 	})
@@ -151,7 +166,8 @@ func TestUpdateInstallDownloadFails(t *testing.T) {
 }
 
 func TestUpdateInstallElsewhere(t *testing.T) {
-	withInstalls(t, false, func(string) error { t.Error("started an installer"); return nil })
+	never := func(string) error { t.Error("started an installer"); return nil }
+	withInstalls(t, "linux", never, never)
 	cmds := fakeDaemon(t, checkAnswer(ipc.UpdateInfo{}))
 	var out strings.Builder
 	if err := updateInstall(&out); err != nil {
@@ -164,7 +180,8 @@ func TestUpdateInstallElsewhere(t *testing.T) {
 
 func TestUpdateInstallRefusesForeignPath(t *testing.T) {
 	started := false
-	withInstalls(t, true, func(string) error { started = true; return nil })
+	start := func(string) error { started = true; return nil }
+	withInstalls(t, update.Windows, start, start)
 	fakeDaemon(t, func(r ipc.Request) []ipc.Response {
 		return []ipc.Response{{Update: &ipc.UpdateInfo{Newer: true, Installable: true,
 			Path: filepath.Join(t.TempDir(), "adrop-windows-setup.exe")}, Done: true}}

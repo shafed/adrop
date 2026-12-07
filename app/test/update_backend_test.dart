@@ -180,6 +180,7 @@ void main() {
         socket: daemon.socket,
         launchInstaller: (p) async => launched.add(p),
         updateDir: r'C:\cache',
+        windows: true,
       ).updateInstall();
       expect(daemon.requests.single, {'cmd': 'update-download'});
       expect(launched, [r'C:\cache\adrop-windows-setup.exe']);
@@ -200,6 +201,7 @@ void main() {
           socket: daemon.socket,
           launchInstaller: (p) async => launched.add(p),
           updateDir: r'C:\cache',
+          windows: true,
         ).updateInstall(),
         throwsA(isA<BackendException>()),
       );
@@ -218,6 +220,7 @@ void main() {
           socket: daemon.socket,
           launchInstaller: (p) async => launched.add(p),
           updateDir: r'C:\cache',
+          windows: true,
         ).updateInstall(),
         throwsA(isA<BackendException>()),
       );
@@ -236,6 +239,7 @@ void main() {
           socket: daemon.socket,
           launchInstaller: (p) async => launched.add(p),
           updateDir: r'C:\cache',
+          windows: true,
         ).updateInstall(),
         throwsA(isA<BackendException>()),
       );

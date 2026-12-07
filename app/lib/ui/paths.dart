@@ -24,10 +24,18 @@ String daemonExe(String guiExe, bool Function(String) exists) {
   return 'adrop-daemon.exe';
 }
 
-/// Whether [path] is a file directly inside [dir] (Windows paths, compared
-/// without regard to case; `..` is never accepted).
-bool inDir(String path, String dir) {
+/// Whether [path] is a file directly inside [dir] (`..` is never accepted).
+/// Windows paths ([windows], by default on Windows) compare without regard
+/// to case and with either slash; elsewhere they compare exactly and must be
+/// absolute.
+bool inDir(String path, String dir, {bool? windows}) {
   if (path.isEmpty || dir.isEmpty || path.contains('..')) return false;
+  if (!(windows ?? Platform.isWindows)) {
+    final cut = path.lastIndexOf('/');
+    if (cut <= 0 || !path.startsWith('/')) return false;
+    String norm(String s) => s.replaceAll(RegExp(r'/+$'), '');
+    return path.substring(0, cut) == norm(dir) && cut < path.length - 1;
+  }
   final cut = path.lastIndexOf(RegExp(r'[\\/]'));
   if (cut <= 0) return false;
   String norm(String s) =>

@@ -4,19 +4,26 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"runtime"
 
 	"github.com/shafed/adrop/internal/ipc"
 	"github.com/shafed/adrop/internal/update"
 )
 
-// installsUpdates: the daemon downloads an installer only on Windows; the
-// other systems get the release page. A variable for tests.
-var installsUpdates = runtime.GOOS == "windows"
+// clientPlatform is this machine's update platform (update.Host.Platform:
+// Windows, Arch for the Arch package, else link-only). A variable for tests.
+var clientPlatform = func() string { return update.ThisHost().Platform() }
+
+// installs reports whether this client installs updates on platform: the
+// Windows installer, the Arch package. Elsewhere it prints the release page.
+func installs(platform string) bool {
+	return platform == update.Windows || platform == update.Arch
+}
 
 // runUpdate is `adrop update` (check the latest release through the daemon)
 // and `adrop update install` (Windows: download it through the daemon, start
-// the installer and exit; elsewhere: print the release page).
+// the installer and exit; Arch package: download it through the daemon,
+// install it with pkexec and restart the daemon; elsewhere: print the release
+// page).
 func runUpdate(args []string) error {
 	switch {
 	case len(args) == 0:
@@ -45,7 +52,7 @@ func updateCheck(w io.Writer) error {
 	switch {
 	case !info.Newer:
 		fmt.Fprintln(w, "up to date")
-	case info.Installable && installsUpdates:
+	case info.Installable && installs(clientPlatform()):
 		fmt.Fprintln(w, "an update is available: adrop update install")
 	default:
 		fmt.Fprintf(w, "an update is available: %s\n", info.Page)
@@ -54,7 +61,8 @@ func updateCheck(w io.Writer) error {
 }
 
 func updateInstall(w io.Writer) error {
-	if !installsUpdates {
+	platform := clientPlatform()
+	if !installs(platform) {
 		fmt.Fprintf(w, "download the update from %s\n", update.PageURL)
 		return nil
 	}
@@ -72,8 +80,18 @@ func updateInstall(w io.Writer) error {
 	}
 	// Only the installer in the update cache: the answer comes over a local
 	// port, and a process holding it must not choose what this one starts.
-	if dir := update.New(update.Windows).Dir; !update.InDir(info.Path, dir) {
+	if dir := update.New(platform).Dir; !update.InDir(info.Path, dir) {
 		return fmt.Errorf("the daemon named an installer outside %s: %s", dir, info.Path)
+	}
+	if platform == update.Arch {
+		// pacman -U as root through pkexec, then the daemon restarts as the
+		// new version; this process has nothing left to replace.
+		fmt.Fprintf(w, "installing %s: pkexec asks for the administrator password\n", info.Latest)
+		if err := installPackage(info.Path); err != nil {
+			return err
+		}
+		fmt.Fprintf(w, "installed %s and restarted the daemon (systemctl --user try-restart adrop); reopen the window if it is open\n", info.Latest)
+		return nil
 	}
 	fmt.Fprintf(w, "installing %s\n", info.Latest)
 	// The installer stops the daemon and this window, replaces the files and
