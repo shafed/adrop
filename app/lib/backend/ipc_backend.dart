@@ -223,13 +223,26 @@ class IpcBackend implements Backend {
   }
 
   @override
-  Future<String> sendText(String target, String? text) async =>
-      (await _call({
-        'cmd': 'send-clipboard',
-        'target': target,
-        'text': ?text,
-      }))['line'] ??
-      '';
+  Future<String> sendText(
+    String target,
+    String? text, [
+    void Function(String)? progress,
+  ]) async {
+    String result = '';
+    await for (final r in _stream({
+      'cmd': 'send-clipboard',
+      'target': target,
+      'text': ?text,
+    })) {
+      final line = (r['line'] ?? '') as String;
+      if (r['done'] == true) {
+        result = line;
+      } else if (line.isNotEmpty) {
+        progress?.call(line);
+      }
+    }
+    return result;
+  }
 
   @override
   Future<List<QueueItem>> queue() async =>

@@ -24,6 +24,8 @@ class HomeFake implements Backend {
   StreamController<AdropEvent>? live;
   final sends = <List<String>>[];
   final sendDone = <Completer<String>>[];
+  final sendProgress = <void Function(String)>[];
+  final textProgress = <void Function(String)?>[];
   final texts = <String?>[];
   final confirms = <(String, bool)>[];
 
@@ -51,14 +53,20 @@ class HomeFake implements Backend {
     void Function(String) progress,
   ) {
     sends.add(paths);
+    sendProgress.add(progress);
     final c = Completer<String>();
     sendDone.add(c);
     return c.future;
   }
 
   @override
-  Future<String> sendText(String target, String? text) {
+  Future<String> sendText(
+    String target,
+    String? text, [
+    void Function(String)? progress,
+  ]) {
     texts.add(text);
+    textProgress.add(progress);
     if (!holdText) return Future.value('clipboard sent');
     final c = Completer<String>();
     textDone.add(c);
@@ -169,9 +177,7 @@ void main() {
     await unmount(t);
   });
 
-  testWidgets('a text send shows it is under way and takes one tap', (
-    t,
-  ) async {
+  testWidgets('a text send shows it is under way and takes one tap', (t) async {
     final b = HomeFake(holdText: true);
     await pump(t, b);
     await t.enterText(find.byType(TextField), 'hello');
@@ -187,6 +193,75 @@ void main() {
     await t.pump();
     await t.pump();
     expect(find.text('Sending text to pc…'), findsNothing);
+    await unmount(t);
+  });
+
+  testWidgets('a text send shows the route it is trying', (t) async {
+    final b = HomeFake(holdText: true);
+    await pump(t, b);
+    await t.enterText(find.byType(TextField), 'hello');
+    await t.pump();
+    await t.tap(find.text('Send text → pc'));
+    await t.pump();
+    b.textProgress[0]!('trying a direct channel');
+    await t.pump();
+    expect(find.text('Sending text to pc…'), findsOneWidget);
+    expect(find.text('trying a direct channel…'), findsOneWidget);
+    b.textProgress[0]!('sending through reticulum hubs');
+    await t.pump();
+    expect(find.text('sending through reticulum hubs…'), findsOneWidget);
+    b.textDone[0].complete('clipboard sent through reticulum hubs');
+    await t.pump();
+    await t.pump();
+    await unmount(t);
+  });
+
+  testWidgets('a file send shows its percentage on the button', (t) async {
+    final b = HomeFake();
+    await pump(t, b);
+    await paste(t, file('a.txt'));
+    b.sendProgress[0]('trying a direct channel');
+    await t.pump();
+    expect(find.text('Sending 1 item(s) to pc…'), findsOneWidget);
+    expect(find.text('trying a direct channel…'), findsOneWidget);
+    b.sendProgress[0]('a.txt: 45%');
+    await t.pump();
+    expect(find.text('a.txt · 45%'), findsOneWidget);
+    final bar = t.widget<LinearProgressIndicator>(
+      find.byKey(const Key('send-progress')),
+    );
+    expect(bar.value, closeTo(0.45, 1e-9));
+    b.sendDone[0].complete('');
+    await t.pump();
+    await t.pump();
+    expect(find.byKey(const Key('send-progress')), findsNothing);
+    await unmount(t);
+  });
+
+  testWidgets('several files show which one and the whole send', (t) async {
+    final b = HomeFake();
+    await pump(t, b);
+    await paste(t, file('a.txt'));
+    b.sendProgress[0]('sending b.txt (2/3)…');
+    await t.pump();
+    expect(
+      t.widget<Text>(find.byKey(const Key('send-detail'))).data,
+      'sending b.txt (2/3)…',
+      reason: 'a line that ends in an ellipsis gets no second one',
+    );
+    b.sendProgress[0]('b.txt: 45% · 2/3 · 30%');
+    await t.pump();
+    expect(
+      t.widget<Text>(find.byKey(const Key('send-detail'))).data,
+      '2/3 · b.txt · 30%',
+    );
+    final bar = t.widget<LinearProgressIndicator>(
+      find.byKey(const Key('send-progress')),
+    );
+    expect(bar.value, closeTo(0.30, 1e-9));
+    b.sendDone[0].complete('');
+    await t.pump();
+    await t.pump();
     await unmount(t);
   });
 

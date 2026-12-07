@@ -40,8 +40,14 @@ abstract class Backend {
     void Function(String) progress,
   );
 
-  /// Sends text, or this device's clipboard when [text] is null (PC only).
-  Future<String> sendText(String target, String? text);
+  /// Sends text, or this device's clipboard when [text] is null (PC only);
+  /// [progress] gets the route the send is trying ("trying a direct
+  /// channel", "sending through reticulum hubs").
+  Future<String> sendText(
+    String target,
+    String? text, [
+    void Function(String)? progress,
+  ]);
 
   Future<List<QueueItem>> queue();
   Future<void> unqueue(String id);

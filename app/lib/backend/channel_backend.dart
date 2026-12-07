@@ -99,8 +99,23 @@ class ChannelBackend implements Backend {
   }
 
   @override
-  Future<String> sendText(String target, String? text) =>
-      _call<String>('sendText', {'target': target, 'text': text ?? ''});
+  Future<String> sendText(
+    String target,
+    String? text, [
+    void Function(String)? progress,
+  ]) async {
+    final sub = events()
+        .where((e) => e.kind == 'send-progress')
+        .listen((e) => progress?.call(e.file));
+    try {
+      return await _call<String>('sendText', {
+        'target': target,
+        'text': text ?? '',
+      });
+    } finally {
+      await sub.cancel();
+    }
+  }
 
   @override
   Future<List<QueueItem>> queue() async =>

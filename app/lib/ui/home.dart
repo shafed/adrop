@@ -56,6 +56,42 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// What that send carries, for the button: "text" or "clipboard".
   String _sendingWhat = 'text';
+
+  /// The route the running send is trying, from its progress lines.
+  String? _sendStage;
+
+  /// The file the running send is on and how far it is, from lines like
+  /// "a.txt: 45%".
+  String? _sendFile;
+  int? _sendPct;
+
+  /// With several files: which one of how many ("2/3"); _sendPct is then
+  /// the whole send's percentage.
+  String? _sendNth;
+
+  static final _pctLine = RegExp(
+    r'^(.*): (\d{1,3})%(?: · (\d+/\d+) · (\d{1,3})%)?$',
+  );
+
+  void _onSendLine(String line) {
+    final m = _pctLine.firstMatch(line);
+    if (m != null) {
+      _sendFile = m.group(1);
+      _sendNth = m.group(3);
+      _sendPct = int.parse(m.group(4) ?? m.group(2)!).clamp(0, 100);
+      _sendStage = null;
+    } else {
+      _sendStage = line;
+    }
+  }
+
+  void _clearSendLine() {
+    _sendStage = null;
+    _sendFile = null;
+    _sendNth = null;
+    _sendPct = null;
+  }
+
   bool _sentStaged = false;
   String _outLine = '';
   String? _outError;
@@ -249,11 +285,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _sending = true;
       _outError = null;
       _outLine = 'Connecting to $target…';
+      _clearSendLine();
     });
     var ok = false;
     try {
       final queued = await b.sendFiles(target, batch, (line) {
-        if (mounted) setState(() => _outLine = line);
+        if (mounted) {
+          setState(() {
+            _outLine = line;
+            _onSendLine(line);
+          });
+        }
       });
       ok = true;
       if (!mounted) return ok;
@@ -274,7 +316,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _toast('Sending ${batch.length} item(s) failed: $e');
       }
     } finally {
-      if (mounted) setState(() => _sending = false);
+      if (mounted) {
+        setState(() {
+          _sending = false;
+          _clearSendLine();
+        });
+      }
     }
     if (mounted && _sendNext) {
       _sendNext = false;
@@ -424,11 +471,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     setState(() {
       _sendingText = true;
       _sendingWhat = text.isEmpty ? 'clipboard' : 'text';
+      _clearSendLine();
     });
     try {
       final how = await b.sendText(
         target,
         b.canSendOwnClipboard && text.isEmpty ? null : text,
+        (line) {
+          if (mounted) setState(() => _onSendLine(line));
+        },
       );
       _toast(how);
       if (text.isNotEmpty) _text.clear();
@@ -436,7 +487,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     } catch (e) {
       _toast('$e');
     } finally {
-      if (mounted) setState(() => _sendingText = false);
+      if (mounted) {
+        setState(() {
+          _sendingText = false;
+          _clearSendLine();
+        });
+      }
     }
   }
 
@@ -923,12 +979,28 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final noTarget = _target == null;
     final busy = _sending || _sendingText;
     final lit = _canSend || busy;
+    // Where a running send is: its file's percentage, else the route it
+    // is trying.
+    final what = _sending
+        ? '${_staged.length} item(s)'
+        : _sendingText
+        ? _sendingWhat
+        : '';
+    final pct = _sending ? _sendPct : null;
+    // The second line: the file and its percentage, else the route.
+    final detail = !busy
+        ? null
+        : pct != null
+        ? _sendNth != null
+              ? '$_sendNth · $_sendFile · $pct%'
+              : '$_sendFile · $pct%'
+        : _sendStage != null
+        ? (_sendStage!.endsWith('…') ? _sendStage! : '$_sendStage…')
+        : null;
     final label = noTarget
         ? 'Select a device first'
-        : _sending
-        ? 'Sending ${_staged.length} item(s) to $_target…'
-        : _sendingText
-        ? 'Sending $_sendingWhat to $_target…'
+        : busy
+        ? 'Sending $what to $_target…'
         : _canSend
         ? '$_sendLabel → $_target'
         : _sendLabel;
@@ -963,42 +1035,71 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             onTap: _canSend ? _send : null,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (busy)
-                    const Padding(
-                      padding: EdgeInsets.all(7),
-                      child: SizedBox(
-                        width: 26,
-                        height: 26,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 3.5,
-                          strokeCap: StrokeCap.round,
-                          color: Colors.white,
-                          backgroundColor: Color(0x44FFFFFF),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (busy)
+                        const Padding(
+                          padding: EdgeInsets.all(7),
+                          child: SizedBox(
+                            width: 26,
+                            height: 26,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 3.5,
+                              strokeCap: StrokeCap.round,
+                              color: Colors.white,
+                              backgroundColor: Color(0x44FFFFFF),
+                            ),
+                          ),
+                        )
+                      else
+                        TrayGlyph(
+                          size: lit ? 40 : 28,
+                          color: fg,
+                          stroke: 0.1,
+                          shadow: _canSend,
+                        ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          label,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: fg,
+                            fontWeight: lit ? FontWeight.w800 : FontWeight.w600,
+                            fontSize: lit ? 17 : 15,
+                          ),
                         ),
                       ),
-                    )
-                  else
-                    TrayGlyph(
-                      size: lit ? 40 : 28,
-                      color: fg,
-                      stroke: 0.1,
-                      shadow: _canSend,
-                    ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      label,
+                    ],
+                  ),
+                  if (detail != null)
+                    Text(
+                      detail,
+                      key: const Key('send-detail'),
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: fg,
-                        fontWeight: lit ? FontWeight.w800 : FontWeight.w600,
-                        fontSize: lit ? 17 : 15,
+                      style: const TextStyle(
+                        color: Color(0xDDFFFFFF),
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
                       ),
                     ),
-                  ),
+                  if (pct != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 2, 8, 4),
+                      child: LinearProgressIndicator(
+                        key: const Key('send-progress'),
+                        value: pct / 100,
+                        minHeight: 4,
+                        borderRadius: BorderRadius.circular(2),
+                        color: Colors.white,
+                        backgroundColor: const Color(0x44FFFFFF),
+                      ),
+                    ),
                 ],
               ),
             ),
