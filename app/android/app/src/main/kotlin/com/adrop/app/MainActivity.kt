@@ -165,6 +165,8 @@ class MainActivity : FlutterActivity() {
                         }
                         "takeShared" -> { awaitCopies(); synchronized(shared) { shared.toList().also { shared.clear() } } }
                         "open" -> open(call.arguments as String).let { null }
+                        "shareLink" -> Share.link(this, call.arguments as String).let { null }
+                        "shareApk" -> Share.apk(this, versionName()).let { null }
                         "updateCheck" -> Updater.check()
                         "updateInstall" -> Updater.install(this).let { null }
                         "pickFolder" -> {

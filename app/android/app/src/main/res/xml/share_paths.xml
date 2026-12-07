@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ShareProvider serves only the APK copy the Share page makes (Share.kt). -->
+<paths>
+    <cache-path name="share" path="share/" />
+</paths>

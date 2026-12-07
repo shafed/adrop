@@ -693,6 +693,7 @@ enum BrandKind {
   doc,
   clipboard,
   refresh,
+  share,
 }
 
 /// Functional icons in the stroke of the app icon: 8.8% of the size, round
@@ -990,6 +991,12 @@ class _BrandPainter extends CustomPainter {
             [ex - tx * 0.13 - nx * 0.11, ey - ty * 0.13 - ny * 0.11],
           ]),
         );
+      case BrandKind.share:
+        ci(0.7, 0.24, 0.11);
+        ci(0.28, 0.5, 0.11);
+        ci(0.7, 0.76, 0.11);
+        ln(0.37, 0.44, 0.61, 0.3);
+        ln(0.37, 0.56, 0.61, 0.7);
     }
   }
 

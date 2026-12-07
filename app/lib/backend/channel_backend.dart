@@ -143,6 +143,14 @@ class ChannelBackend implements Backend {
 
   /// Opens a received file with the system viewer.
   Future<void> open(String path) => _call('open', path);
+
+  /// Android's share sheet with [text] (Share in Kotlin).
+  Future<void> shareLink(String text) => _call('shareLink', text);
+
+  /// Android's share sheet with the installed APK, copied to the app's
+  /// cache first; the codes of a failure are Share.kt's ("share-copy",
+  /// "share-none").
+  Future<void> shareApk() => _call('shareApk');
 }
 
 /// The QR window the core opens for 'showPairing' lasts while the page shows
