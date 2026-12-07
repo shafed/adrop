@@ -24,6 +24,24 @@ import (
 // progressFn receives human-readable progress lines during a send.
 type progressFn func(string)
 
+// stagesKey carries a send's progressFn down to the steps that choose its
+// route, so the user sees which one it waits on.
+type stagesKey struct{}
+
+func withStages(ctx context.Context, progress progressFn) context.Context {
+	if progress == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, stagesKey{}, progress)
+}
+
+// stage reports the route a send is trying now.
+func stage(ctx context.Context, line string) {
+	if p, ok := ctx.Value(stagesKey{}).(progressFn); ok {
+		p(line)
+	}
+}
+
 // fileProgressFn receives per-file byte-level progress: (fileIndex, bytesDone, totalBytes).
 type fileProgressFn func(fileIndex int, bytesDone, totalBytes int64)
 
@@ -103,6 +121,7 @@ func (d *Daemon) dialPeer(ctx context.Context, target string, folders ...bool) (
 		}
 		if dev.FcmToken != "" && d.relayAddr != "" {
 			d.logger.Printf("dial %s failed (%v); sending FCM wake via relay", dev.Name, err)
+			stage(ctx, "waking "+dev.Name)
 			if wakeErr := d.wakeViRelay(dev); wakeErr != nil {
 				d.logger.Printf("FCM wake failed: %v", wakeErr)
 				wake = fmt.Sprintf("The wake relay at %s could not be reached: %v.", d.relayAddr, wakeErr)
@@ -242,6 +261,7 @@ func (d *Daemon) raceLANDirect(ctx context.Context, target string, dev config.De
 		results <- r
 	}()
 	startDirect := func() {
+		stage(ctx, "trying a direct channel")
 		go func() {
 			c, fp, err := d.dialDirect(ctx, dev)
 			results <- result{conn: c, dev: dev, fp: fp, err: err, direct: true}
@@ -361,13 +381,34 @@ func (d *Daemon) SendFiles(ctx context.Context, target string, paths []string, p
 
 	// fileProgress emits a human-readable progress line and sends a TypeProgress
 	// frame to the peer so the remote side can show per-file progress too.
+	// With several files a line also counts the file among them and the
+	// whole send by bytes: "b.txt: 45% · 2/3 · 30%".
+	var files, sendBytes int64
+	before := make([]int64, len(manifest)) // bytes of the files before each
+	nth := make([]int64, len(manifest))    // each file's number among the files
+	for i, m := range manifest {
+		before[i] = sendBytes
+		if !m.IsDir {
+			files++
+			sendBytes += m.Size
+		}
+		nth[i] = files
+	}
 	fileProgress := func(fileIndex int, bytesDone, totalBytes int64) {
 		if progress != nil {
 			pct := int64(0)
 			if totalBytes > 0 {
 				pct = bytesDone * 100 / totalBytes
 			}
-			progress(fmt.Sprintf("%s: %d%%", manifest[fileIndex].Name, pct))
+			line := fmt.Sprintf("%s: %d%%", manifest[fileIndex].Name, pct)
+			if files > 1 {
+				all := int64(100)
+				if sendBytes > 0 {
+					all = (before[fileIndex] + bytesDone) * 100 / sendBytes
+				}
+				line += fmt.Sprintf(" · %d/%d · %d%%", nth[fileIndex], files, all)
+			}
+			progress(line)
 		}
 		// Best-effort: ignore send errors for advisory progress frames.
 		_ = proto.WriteControl(conn, proto.Header{

@@ -209,7 +209,7 @@ func (d *Daemon) queueable(err error) (config.Device, bool) {
 // SendFilesOrQueue sends now, or queues the send when the device cannot be
 // reached but may be later. It returns a non-empty reason when queued.
 func (d *Daemon) SendFilesOrQueue(ctx context.Context, target string, paths []string, progress progressFn) (string, error) {
-	err := d.SendFiles(ctx, target, paths, progress)
+	err := d.SendFiles(withStages(ctx, progress), target, paths, progress)
 	dev, ok := d.queueable(err)
 	if !ok {
 		return "", err
@@ -220,7 +220,8 @@ func (d *Daemon) SendFilesOrQueue(ctx context.Context, target string, paths []st
 
 // SendClipboardAnywhere sends the clipboard directly, else through the hubs
 // when it is short, else queues it. It says how it went.
-func (d *Daemon) SendClipboardAnywhere(ctx context.Context, target string, data []byte, mime string) (string, error) {
+func (d *Daemon) SendClipboardAnywhere(ctx context.Context, target string, data []byte, mime string, progress progressFn) (string, error) {
+	ctx = withStages(ctx, progress)
 	err := d.SendClipboard(ctx, target, data, mime)
 	if err == nil {
 		return "clipboard sent", nil
@@ -230,6 +231,7 @@ func (d *Daemon) SendClipboardAnywhere(ctx context.Context, target string, data 
 		return "", err
 	}
 	if len(data) <= hubClipMax && (mime == "" || mime == "text/plain") {
+		stage(ctx, "sending through reticulum hubs")
 		if herr := d.sendClipOverHubs(ctx, dev, data); herr == nil {
 			d.store.SetLastPeer(dev.Fingerprint)
 			return "clipboard sent through reticulum hubs", nil

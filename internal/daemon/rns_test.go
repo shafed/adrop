@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -143,9 +144,14 @@ func TestWithoutDirectChannelClipboardGoesThroughHubsAndFilesWait(t *testing.T) 
 	sctx, scancel := context.WithTimeout(ctx, 90*time.Second)
 	defer scancel()
 	text := []byte(strings.Repeat("через хабы ", 40)) // several packets
-	how, err := a.d.SendClipboardAnywhere(sctx, "b", text, "text/plain")
+	var stages []string
+	how, err := a.d.SendClipboardAnywhere(sctx, "b", text, "text/plain", func(s string) { stages = append(stages, s) })
 	if err != nil || !strings.Contains(how, "hubs") {
 		t.Fatalf("clipboard: %q, %v", how, err)
+	}
+	// The sender sees where the send is while it waits.
+	if !slices.Equal(stages, []string{"trying a direct channel", "sending through reticulum hubs"}) {
+		t.Fatalf("stages %q", stages)
 	}
 	b.clipMu.Lock()
 	got := string(b.clip)

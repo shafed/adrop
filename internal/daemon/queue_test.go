@@ -31,7 +31,7 @@ func TestQueuedClipboardKeepsMIME(t *testing.T) {
 	pc.store.UpdateAddr(fp, "127.0.0.1:1") // nothing listens: the send is queued
 
 	png := []byte("\x89PNG\r\n\x1a\nnot really")
-	msg, err := pc.d.SendClipboardAnywhere(ctx, "phone", png, "image/png")
+	msg, err := pc.d.SendClipboardAnywhere(ctx, "phone", png, "image/png", nil)
 	if err != nil || !strings.HasPrefix(msg, "queued") {
 		t.Fatalf("send to unreachable phone: %q %v, want it queued", msg, err)
 	}

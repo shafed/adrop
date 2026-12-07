@@ -145,7 +145,7 @@ func (d *Daemon) handleIPC(ctx context.Context, conn net.Conn) {
 		}
 		ctx, cancel := cancelOnDisconnect(ctx, conn)
 		defer cancel()
-		how, err := d.SendClipboardAnywhere(ctx, target, data, mime)
+		how, err := d.SendClipboardAnywhere(ctx, target, data, mime, progress)
 		if err != nil {
 			send(ipc.Response{Err: err.Error(), Done: true})
 			return

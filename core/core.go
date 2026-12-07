@@ -274,11 +274,14 @@ func (n *Node) SendFiles(target, pathsJSON string) (string, error) {
 }
 
 // SendText pushes text to a device's clipboard; the result says how it went
-// (directly, through the hubs, or queued).
+// (directly, through the hubs, or queued). The route it is trying arrives as
+// "send-progress" events.
 func (n *Node) SendText(target, text string) (string, error) {
 	ctx, cancel := timeout()
 	defer cancel()
-	return n.d.SendClipboardAnywhere(ctx, target, []byte(text), "text/plain")
+	return n.d.SendClipboardAnywhere(ctx, target, []byte(text), "text/plain", func(line string) {
+		n.emit(ipc.Event{Kind: "send-progress", Peer: target, File: line})
+	})
 }
 
 // Queue is the sends waiting for a channel, as JSON ([]ipc.QueueItem).
