@@ -32,16 +32,22 @@ class _PairPageState extends State<PairPage> {
   void initState() {
     super.initState();
     _session = widget.backend.showPairing();
-    _sub = _session.lines.listen((line) {
-      setState(() {
-        if (line.startsWith('adrop://pair?d=')) {
-          _uri = line;
-          _status = 'Scan this QR with the device you want to pair.';
-        } else {
-          _status = line;
-        }
-      });
-    }, onError: (Object e) => setState(() => _status = '$e'));
+    _sub = _session.lines.listen(
+      (line) {
+        if (!mounted) return;
+        setState(() {
+          if (line.startsWith('adrop://pair?d=')) {
+            _uri = line;
+            _status = 'Scan this QR with the device you want to pair.';
+          } else {
+            _status = line;
+          }
+        });
+      },
+      onError: (Object e) {
+        if (mounted) setState(() => _status = '$e');
+      },
+    );
   }
 
   @override
@@ -54,12 +60,13 @@ class _PairPageState extends State<PairPage> {
 
   Future<void> _pair(String uri) async {
     setState(() => _status = 'Pairing…');
+    String line;
     try {
-      final line = await widget.backend.pairUri(uri);
-      setState(() => _status = line);
+      line = await widget.backend.pairUri(uri);
     } catch (e) {
-      setState(() => _status = '$e');
+      line = '$e';
     }
+    if (mounted) setState(() => _status = line);
   }
 
   Future<void> _scan() async {

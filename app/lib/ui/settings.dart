@@ -52,6 +52,29 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  bool _saving = false;
+  String? _error;
+
+  /// Saves a switch; a refused change leaves it as it was and says why.
+  Future<void> _set(ChannelBackend phone, String key, bool v) async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    String? err;
+    try {
+      await phone.setSetting(key, v);
+    } catch (e) {
+      err = '$e';
+    }
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _error = err;
+      if (err == null) _values[key] = v;
+    });
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: const AdropBar(title: 'Settings'),
@@ -75,11 +98,17 @@ class _SettingsPageState extends State<SettingsPage> {
                   title: Text(e.value.$1),
                   subtitle: Text(e.value.$2),
                   value: _values[e.key] ?? false,
-                  onChanged: (v) async {
-                    await phone.setSetting(e.key, v);
-                    if (mounted) setState(() => _values[e.key] = v);
-                  },
+                  // One change at a time: each may restart the service.
+                  onChanged: _saving ? null : (v) => _set(phone, e.key, v),
                 ),
+              ),
+            ),
+          if (_error case final err?)
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text(
+                err,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
           const Padding(
