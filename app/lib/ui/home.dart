@@ -12,6 +12,7 @@ import '../backend/channel_backend.dart';
 import '../backend/models.dart';
 import 'devices.dart';
 import 'pair.dart';
+import 'paths.dart';
 import 'queue.dart';
 import 'settings.dart';
 import 'theme.dart';
@@ -1044,7 +1045,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       children: [
         for (final p in _staged.take(5))
           Text(
-            p.split('/').last,
+            fileName(p),
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
