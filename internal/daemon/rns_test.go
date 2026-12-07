@@ -41,6 +41,21 @@ func startRnsd(t *testing.T) string {
 	return net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
 }
 
+// waitStamped waits until each daemon's announces carry their stamp: a hub
+// on rns 1.6 forwards no other. The search takes a random while, seconds,
+// longer under -race.
+func waitStamped(t *testing.T, ds ...*testDaemon) {
+	t.Helper()
+	for _, td := range ds {
+		node, _ := td.d.rnsState()
+		select {
+		case <-node.Stamped():
+		case <-time.After(3 * time.Minute):
+			t.Fatal("no announce stamp in 3 minutes")
+		}
+	}
+}
+
 func TestPingOverReticulumAfterLANPairing(t *testing.T) {
 	hub := startRnsd(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -50,6 +65,7 @@ func TestPingOverReticulumAfterLANPairing(t *testing.T) {
 	b := newTestDaemonWith(t, ctx, "b", withRNS)
 	a.d.startRNS(ctx)
 	b.d.startRNS(ctx)
+	waitStamped(t, a, b)
 
 	// Pairing in the LAN carries the Reticulum keys in Hello.
 	pair(t, a, b)
@@ -79,6 +95,7 @@ func TestSendFallsBackToDirectChannel(t *testing.T) {
 		td.d.directOpt = direct.Options{STUN: []string{}, Loopback: true}
 		td.d.startRNS(ctx)
 	}
+	waitStamped(t, a, b)
 	pair(t, a, b)
 
 	// b is now "in another network": its LAN address no longer answers.
@@ -90,9 +107,16 @@ func TestSendFallsBackToDirectChannel(t *testing.T) {
 	}
 	sctx, scancel := context.WithTimeout(ctx, 90*time.Second)
 	defer scancel()
+	start := time.Now()
 	if err := a.d.SendFiles(sctx, "b", []string{src}, func(string) {}); err != nil {
 		t.Fatalf("send: %v", err)
 	}
+	// The direct channel starts alongside the silent LAN address, not after
+	// its timeout and the mDNS recovery (2026-12-07: 7 s on the phone).
+	if took := time.Since(start); took >= 5*time.Second {
+		t.Fatalf("send took %v: the direct channel waited for the LAN attempt", took)
+	}
+	t.Logf("sent over the direct channel in %v", time.Since(start))
 	got, err := os.ReadFile(filepath.Join(b.download, "far.txt"))
 	if err != nil || string(got) != "sent over a direct channel" {
 		t.Fatalf("received %q: %v", got, err)
@@ -111,6 +135,7 @@ func TestWithoutDirectChannelClipboardGoesThroughHubsAndFilesWait(t *testing.T) 
 		td.d.directOpt = direct.Options{STUN: []string{}, Timeout: time.Nanosecond}
 		td.d.startRNS(ctx)
 	}
+	waitStamped(t, a, b)
 	pair(t, a, b)
 	realAddr, _ := a.store.Lookup("b")
 	a.store.UpdateAddr(b.store.Fingerprint(), "192.0.2.1:9")

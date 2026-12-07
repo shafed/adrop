@@ -12,6 +12,8 @@ package rns
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
@@ -69,6 +71,14 @@ type Node struct {
 	hubs    map[string]*hubConn
 	trusted func(pub []byte) bool
 	inbox   chan Message
+
+	seenMu sync.Mutex
+	seen   map[string]time.Time // signatures of delivered messages
+
+	// stamped is closed once announces carry their stamp; stopStamp ends
+	// the search on Close.
+	stamped   chan struct{}
+	stopStamp context.CancelFunc
 }
 
 // Open loads (or creates on first run) the identity in dir and starts a
@@ -102,10 +112,30 @@ func Open(dir string, trusted func(pub []byte) bool) (*Node, error) {
 		hubs:    make(map[string]*hubConn),
 		trusted: trusted,
 		inbox:   make(chan Message, 64),
+		stamped: make(chan struct{}),
+		seen:    make(map[string]time.Time),
 	}
 	dest.SetPacketCallback(func(data []byte, _ common.NetworkInterface) { n.receive(data) })
+	// The stamp is found once, in the background: until then announces go
+	// unstamped, and older hubs still take them.
+	sctx, stop := context.WithCancel(context.Background())
+	n.stopStamp = stop
+	nameHash := sha256.Sum256([]byte(dest.ExpandName()))
+	material := append(append(append([]byte{}, dest.GetHash()...), id.GetPublicKey()...), nameHash[:10]...)
+	go func() {
+		s, err := loadOrMakeStamp(sctx, dir, material)
+		if err != nil {
+			return
+		}
+		dest.SetDefaultAppData(stampPayload(s))
+		close(n.stamped)
+		n.Announce()
+	}()
 	return n, nil
 }
+
+// Stamped is closed once this node's announces carry a stamp.
+func (n *Node) Stamped() <-chan struct{} { return n.stamped }
 
 func loadOrCreateIdentity(path string) (*identity.Identity, error) {
 	if _, err := os.Stat(path); err == nil {
@@ -233,15 +263,52 @@ func (n *Node) Send(ctx context.Context, peer []byte, body []byte) error {
 	p := packet.NewPacket(destination.Single, sealed, packet.PacketTypeData, packet.ContextNone,
 		0, packet.HeaderType1, nil, false, packet.FlagUnset)
 	p.DestinationHash = hash
-	return n.tr.SendPacket(p)
+	pathHub := n.tr.NextHopInterface(hash)
+	err = n.tr.SendPacket(p)
+	if n.sendViaOtherHubs(hash, sealed, pathHub) {
+		return nil
+	}
+	return err
+}
+
+// sendViaOtherHubs sends the sealed message through every connected hub but
+// the one the path goes through, addressed to that hub for forwarding. The
+// transport sends a packet through one hub only, the one the first announce
+// came through, and keeps that path until a new announce: when the peer's
+// link to that hub goes silent, nothing reaches it until then, up to two
+// minutes (2026-12-07: four pings in a row lost after the phone dropped a
+// silent hub). A hub that knows no path drops the copy; the receiver drops
+// the duplicates. It reports whether any copy went out.
+func (n *Node) sendViaOtherHubs(dest, sealed []byte, pathHub string) bool {
+	n.mu.Lock()
+	hubs := make(map[string]*hubConn, len(n.hubs))
+	for addr, h := range n.hubs {
+		hubs[addr] = h
+	}
+	n.mu.Unlock()
+	sent := false
+	for addr, h := range hubs {
+		id := h.transportID()
+		if addr == pathHub || id == nil || !h.connected() {
+			continue
+		}
+		q := packet.NewPacket(destination.Single, sealed, packet.PacketTypeData, packet.ContextNone,
+			packet.PropagationTransport, packet.HeaderType2, id, false, packet.FlagUnset)
+		q.DestinationHash = dest
+		if q.Pack() != nil {
+			continue
+		}
+		if h.Send(q.Raw, "") == nil {
+			sent = true
+		}
+	}
+	return sent
 }
 
 func (n *Node) waitPath(ctx context.Context, hash []byte) error {
 	for i := 0; !n.tr.HasPath(hash); i++ {
 		if i%20 == 0 { // every 2 s
-			for name := range n.Hubs() {
-				n.tr.RequestPath(hash, name, nil, false)
-			}
+			n.requestPath(ctx, hash)
 		}
 		select {
 		case <-ctx.Done():
@@ -250,6 +317,57 @@ func (n *Node) waitPath(ctx context.Context, hash []byte) error {
 		}
 	}
 	return nil
+}
+
+// pathRequestDest is the hash of the plain "rnstransport.path.request"
+// destination every transport node listens on.
+var pathRequestDest = func() []byte {
+	name := sha256.Sum256([]byte("rnstransport.path.request"))
+	h := sha256.Sum256(name[:10])
+	return h[:16]
+}()
+
+// requestPath asks every connected hub for a path to hash, in the stamped
+// form of RNS 1.6 (RNS/Transport.py request_path):
+//
+//	destination (16) | requester ID (16) | tag (16) | 0xC1 00 | stamp (14)
+//
+// with the stamp proving work on destination | tag. A 1.6 hub drops the
+// unstamped request Reticulum-Go sends, so a device that has just started
+// learned no path until the peer's next announce, up to two minutes
+// (2026-12-07: pongs lost for 24 s after the phone's core restarted, while
+// the pings reached it). Older hubs read the same request: they take the
+// tag's first 16 bytes.
+func (n *Node) requestPath(ctx context.Context, hash []byte) {
+	tag := make([]byte, 16)
+	rand.Read(tag)
+	stamp, err := findStamp(ctx, append(append([]byte{}, hash...), tag...), prStampBits)
+	if err != nil {
+		return
+	}
+	data := make([]byte, 0, 16*3+2+stampLen)
+	data = append(data, hash...)
+	data = append(data, n.id.Hash()...)
+	data = append(data, tag...)
+	data = append(data, stampMarker, 0x00)
+	data = append(data, stamp...)
+	p := packet.NewPacket(packet.DestinationPlain, data, packet.PacketTypeData, packet.ContextNone,
+		packet.PropagationBroadcast, packet.HeaderType1, nil, false, packet.FlagUnset)
+	p.DestinationHash = pathRequestDest
+	if p.Pack() != nil {
+		return
+	}
+	n.mu.Lock()
+	hubs := make([]*hubConn, 0, len(n.hubs))
+	for _, h := range n.hubs {
+		hubs = append(hubs, h)
+	}
+	n.mu.Unlock()
+	for _, h := range hubs {
+		if h.connected() {
+			h.Send(p.Raw, "")
+		}
+	}
 }
 
 // envelope: public key (64) | unix time (8) | body | signature (64) over
@@ -286,6 +404,9 @@ func (n *Node) receive(data []byte) {
 	if n.trusted != nil && !n.trusted(pub) {
 		return
 	}
+	if n.seenBefore(sig) {
+		return // a copy through another hub
+	}
 	msg := Message{From: append([]byte(nil), pub...), Body: append([]byte(nil), signed[pubLen+8:]...)}
 	select {
 	case n.inbox <- msg:
@@ -293,8 +414,28 @@ func (n *Node) receive(data []byte) {
 	}
 }
 
+// seenBefore reports whether a message with this signature was delivered
+// already. Older entries go once they could no longer pass maxAge.
+func (n *Node) seenBefore(sig []byte) bool {
+	n.seenMu.Lock()
+	defer n.seenMu.Unlock()
+	now := time.Now()
+	key := string(sig)
+	if _, ok := n.seen[key]; ok {
+		return true
+	}
+	for k, at := range n.seen {
+		if now.Sub(at) > 2*maxAge {
+			delete(n.seen, k)
+		}
+	}
+	n.seen[key] = now
+	return false
+}
+
 // Close drops every hub and stops the transport.
 func (n *Node) Close() error {
+	n.stopStamp()
 	for addr := range n.Hubs() {
 		n.DropHub(addr)
 	}

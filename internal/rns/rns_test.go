@@ -91,12 +91,27 @@ func openNode(t *testing.T, hub string, trusted func([]byte) bool) *Node {
 	return n
 }
 
+// waitStamped waits until each node announces with its stamp: a 1.6 hub
+// relays nothing else. The search is random and slow under -race (10-30 s and
+// more, 2026-12-07), so a test waits for it before its own timeouts start.
+func waitStamped(t *testing.T, nodes ...*Node) {
+	t.Helper()
+	for _, n := range nodes {
+		select {
+		case <-n.Stamped():
+		case <-time.After(3 * time.Minute):
+			t.Fatal("no announce stamp")
+		}
+	}
+}
+
 func TestSignedMessageThroughHub(t *testing.T) {
 	hub := startHub(t)
 	var a, c *Node
 	b := openNode(t, hub, func(pub []byte) bool { return bytes.Equal(pub, a.PublicKey()) })
 	a = openNode(t, hub, nil)
 	c = openNode(t, hub, nil) // a device b never paired with
+	waitStamped(t, b)
 	if err := b.Announce(); err != nil {
 		t.Fatal(err)
 	}
@@ -139,6 +154,7 @@ func TestLargestMessageFitsOnePacket(t *testing.T) {
 	var a *Node
 	b := openNode(t, hub, func(pub []byte) bool { return bytes.Equal(pub, a.PublicKey()) })
 	a = openNode(t, hub, nil)
+	waitStamped(t, b)
 	b.Announce()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -156,5 +172,126 @@ func TestLargestMessageFitsOnePacket(t *testing.T) {
 		}
 	case <-ctx.Done():
 		t.Fatalf("a %d-byte message never arrived", MaxMessage)
+	}
+}
+
+func TestMessageGoesAroundTheHubThePathRunsThrough(t *testing.T) {
+	h1, h2 := startHub(t), startHub(t)
+	var a *Node
+	b := openNode(t, h1, func(pub []byte) bool { return bytes.Equal(pub, a.PublicKey()) })
+	a = openNode(t, h1, nil)
+	for _, n := range []*Node{a, b} {
+		if err := n.ConnectHub(h2); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitStamped(t, a, b)
+	bAddr, _ := AddressOf(b.PublicKey())
+	// Both hubs must have relayed b's announce to a, so a knows each hub's
+	// transport ID.
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		b.Announce()
+		time.Sleep(time.Second)
+		a.mu.Lock()
+		known := a.hubs[h1].transportID() != nil && a.hubs[h2].transportID() != nil
+		a.mu.Unlock()
+		if known && a.tr.HasPath(bAddr) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("a never learned b's path and both hubs")
+		}
+	}
+
+	// b leaves the hub a's path goes through; a learns of it no sooner than
+	// b's next announce.
+	via := a.tr.NextHopInterface(bAddr)
+	if via != h1 && via != h2 {
+		t.Fatalf("path to b through %q", via)
+	}
+	b.DropHub(via)
+	time.Sleep(time.Second)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := a.Send(ctx, b.PublicKey(), []byte("around the dead hub")); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	select {
+	case m := <-b.Inbox():
+		if string(m.Body) != "around the dead hub" {
+			t.Fatalf("got %q", m.Body)
+		}
+	case <-ctx.Done():
+		t.Fatalf("the message went only through %s, which b left", via)
+	}
+	// The copy through the path hub, had it arrived, is not delivered twice.
+	select {
+	case m := <-b.Inbox():
+		t.Fatalf("delivered twice: %q", m.Body)
+	case <-time.After(2 * time.Second):
+	}
+}
+
+func TestCopiesThroughSeveralHubsAreDeliveredOnce(t *testing.T) {
+	h1, h2 := startHub(t), startHub(t)
+	var a *Node
+	b := openNode(t, h1, func(pub []byte) bool { return bytes.Equal(pub, a.PublicKey()) })
+	a = openNode(t, h1, nil)
+	for _, n := range []*Node{a, b} {
+		n.ConnectHub(h2)
+	}
+	waitStamped(t, a, b)
+	b.Announce()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	for i := 0; i < 3; i++ {
+		if err := a.Send(ctx, b.PublicKey(), []byte(fmt.Sprintf("m%d", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := map[string]int{}
+	timeout := time.After(5 * time.Second)
+	for {
+		select {
+		case m := <-b.Inbox():
+			got[string(m.Body)]++
+			continue
+		case <-timeout:
+		}
+		break
+	}
+	for i := 0; i < 3; i++ {
+		if k := fmt.Sprintf("m%d", i); got[k] != 1 {
+			t.Fatalf("%s delivered %d times (%v)", k, got[k], got)
+		}
+	}
+}
+
+func TestFreshNodeFindsAPathByAsking(t *testing.T) {
+	hub := startHub(t)
+	var b *Node
+	a := openNode(t, hub, func(pub []byte) bool { return bytes.Equal(pub, b.PublicKey()) })
+	waitStamped(t, a) // announced, stamped, once: the hub knows a path
+	// The hub repeats an announce once, some seconds later; b must not
+	// catch that repeat.
+	time.Sleep(15 * time.Second)
+
+	// b starts now, as the phone's core does when the app opens: it holds no
+	// path and a will not announce again for minutes.
+	b = openNode(t, hub, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := b.Send(ctx, a.PublicKey(), []byte("asked the way")); err != nil {
+		t.Fatalf("send from a fresh node: %v", err)
+	}
+	select {
+	case m := <-a.Inbox():
+		if string(m.Body) != "asked the way" {
+			t.Fatalf("got %q", m.Body)
+		}
+	case <-ctx.Done():
+		t.Fatal("never arrived")
 	}
 }

@@ -67,7 +67,9 @@ func TestHubManagerReplacesBadHubs(t *testing.T) {
 	silent := fakeHub(t, false)
 
 	// Another device on the good hub keeps announcing, so the hub relays data.
+	// A 1.6 hub relays only stamped announces.
 	other := openNode(t, good, nil)
+	waitStamped(t, other)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {

@@ -21,6 +21,30 @@ type hubConn struct {
 	addr string
 	wmu  sync.Mutex // serializes frames on conn
 	conn net.Conn   // guarded by BaseInterface.Mutex
+	hub  []byte     // the hub's transport ID; guarded by BaseInterface.Mutex
+}
+
+// noteHub learns the hub's transport ID from an announce it relays: a
+// transport node rebroadcasts announces with header type 2 and its own
+// identity hash as transport ID (bytes 2–18 after the flags and hops).
+func (h *hubConn) noteHub(frame []byte) {
+	const ifac, header2, typeMask, announce = 0x80, 0x40, 0x03, 0x01
+	if len(frame) < 2+16+16 || frame[0]&ifac != 0 || frame[0]&header2 == 0 || frame[0]&typeMask != announce {
+		return
+	}
+	h.Mutex.Lock()
+	h.hub = append(h.hub[:0], frame[2:18]...)
+	h.Mutex.Unlock()
+}
+
+// transportID is the hub's transport ID, nil until an announce came.
+func (h *hubConn) transportID() []byte {
+	h.Mutex.RLock()
+	defer h.Mutex.RUnlock()
+	if h.hub == nil {
+		return nil
+	}
+	return append([]byte(nil), h.hub...)
 }
 
 func newHubConn(addr string) *hubConn {
@@ -137,6 +161,7 @@ func (h *hubConn) readLoop(conn net.Conn) {
 			switch {
 			case b == interfaces.HDLCFlag:
 				if inFrame && len(frame) > 0 {
+					h.noteHub(frame)
 					h.ProcessIncoming(append([]byte(nil), frame...))
 				}
 				frame, inFrame, escape = frame[:0], true, false
