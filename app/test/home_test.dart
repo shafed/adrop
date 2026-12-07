@@ -13,9 +13,13 @@ import 'package:flutter_test/flutter_test.dart';
 /// A daemon stand-in for HomePage: one paired device, sends that finish when
 /// the test says, events the test pushes.
 class HomeFake implements Backend {
-  HomeFake({this.eventsFail = false});
+  HomeFake({this.eventsFail = false, this.holdText = false});
 
   final bool eventsFail;
+
+  /// sendText waits for textDone instead of answering at once.
+  final bool holdText;
+  final textDone = <Completer<String>>[];
   int subscribes = 0;
   StreamController<AdropEvent>? live;
   final sends = <List<String>>[];
@@ -53,9 +57,12 @@ class HomeFake implements Backend {
   }
 
   @override
-  Future<String> sendText(String target, String? text) async {
+  Future<String> sendText(String target, String? text) {
     texts.add(text);
-    return 'clipboard sent';
+    if (!holdText) return Future.value('clipboard sent');
+    final c = Completer<String>();
+    textDone.add(c);
+    return c.future;
   }
 
   @override
@@ -159,6 +166,27 @@ void main() {
     await t.pump();
     await t.pump();
     expect(b.texts, isEmpty, reason: 'the text went without the files');
+    await unmount(t);
+  });
+
+  testWidgets('a text send shows it is under way and takes one tap', (
+    t,
+  ) async {
+    final b = HomeFake(holdText: true);
+    await pump(t, b);
+    await t.enterText(find.byType(TextField), 'hello');
+    await t.pump();
+    await t.tap(find.text('Send text → pc'));
+    await t.pump();
+    expect(find.text('Sending text to pc…'), findsOneWidget);
+    await t.tap(find.text('Sending text to pc…'));
+    await t.pump();
+    expect(b.texts, ['hello'], reason: 'a second tap sent it again');
+
+    b.textDone[0].complete('sent over a direct channel');
+    await t.pump();
+    await t.pump();
+    expect(find.text('Sending text to pc…'), findsNothing);
     await unmount(t);
   });
 

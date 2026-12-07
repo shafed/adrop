@@ -49,6 +49,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // Outgoing batch.
   List<String> _staged = [];
   bool _sending = false;
+
+  /// A text or clipboard send is under way: the button shows it and takes
+  /// no second tap. Outside the LAN it waits for a direct channel, seconds.
+  bool _sendingText = false;
+
+  /// What that send carries, for the button: "text" or "clipboard".
+  String _sendingWhat = 'text';
   bool _sentStaged = false;
   String _outLine = '';
   String? _outError;
@@ -394,6 +401,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool get _canSend =>
       _target != null &&
       !_sending &&
+      !_sendingText &&
       (_hasStaged || _text.text.isNotEmpty || b.canSendOwnClipboard);
 
   /// Sends this PC's clipboard, as the "Send clipboard" button does with an
@@ -412,6 +420,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _toast('Type the text to send first');
       return;
     }
+    if (_sendingText) return;
+    setState(() {
+      _sendingText = true;
+      _sendingWhat = text.isEmpty ? 'clipboard' : 'text';
+    });
     try {
       final how = await b.sendText(
         target,
@@ -422,6 +435,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _refresh();
     } catch (e) {
       _toast('$e');
+    } finally {
+      if (mounted) setState(() => _sendingText = false);
     }
   }
 
@@ -906,12 +921,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget _sendButton() {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final noTarget = _target == null;
-    final busy = _sending;
+    final busy = _sending || _sendingText;
     final lit = _canSend || busy;
     final label = noTarget
         ? 'Select a device first'
-        : busy
+        : _sending
         ? 'Sending ${_staged.length} item(s) to $_target…'
+        : _sendingText
+        ? 'Sending $_sendingWhat to $_target…'
         : _canSend
         ? '$_sendLabel → $_target'
         : _sendLabel;
