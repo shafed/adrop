@@ -73,7 +73,7 @@ func startHub(t *testing.T) string {
 
 func openNode(t *testing.T, hub string, trusted func([]byte) bool) *Node {
 	t.Helper()
-	n, err := Open(t.TempDir(), trusted)
+	n, err := Open(nodeDir(t), trusted)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,8 +92,9 @@ func openNode(t *testing.T, hub string, trusted func([]byte) bool) *Node {
 }
 
 // waitStamped waits until each node announces with its stamp: a 1.6 hub
-// relays nothing else. The search is random and slow under -race (10-30 s and
-// more, 2026-12-07), so a test waits for it before its own timeouts start.
+// relays nothing else. Nodes start from fixtures with the stamp already found
+// (nodeDir), so this is quick; without them the search is random and slow
+// under -race (10-30 s and more, 2026-12-07).
 func waitStamped(t *testing.T, nodes ...*Node) {
 	t.Helper()
 	for _, n := range nodes {
@@ -135,7 +136,7 @@ func TestSignedMessageThroughHub(t *testing.T) {
 }
 
 func TestAddressOfMatchesNode(t *testing.T) {
-	n, err := Open(t.TempDir(), nil)
+	n, err := Open(nodeDir(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

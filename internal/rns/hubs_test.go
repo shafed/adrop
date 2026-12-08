@@ -79,7 +79,7 @@ func TestHubManagerReplacesBadHubs(t *testing.T) {
 		}
 	}()
 
-	n, err := Open(t.TempDir(), nil)
+	n, err := Open(nodeDir(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
