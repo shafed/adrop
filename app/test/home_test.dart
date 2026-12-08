@@ -196,6 +196,53 @@ void main() {
     await unmount(t);
   });
 
+  testWidgets('the full-screen page shows the send on its button and closes '
+      'when it is done', (t) async {
+    final b = HomeFake(holdText: true);
+    await pump(t, b);
+    await t.enterText(find.byType(TextField), 'hello');
+    await t.pump();
+    await t.tap(find.byTooltip('Open full screen'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'hello\nworld');
+    await t.pump();
+    await t.tap(find.text('Send text → pc'));
+    // Not pumpAndSettle: the held send's spinner never settles.
+    await t.pump();
+    expect(b.texts, ['hello\nworld']);
+    // Still on the page, its button showing the send and the route.
+    expect(find.byTooltip('Open full screen'), findsNothing);
+    expect(find.text('Sending text to pc…'), findsOneWidget);
+    b.textProgress[0]!('trying a direct channel');
+    await t.pump();
+    expect(find.text('trying a direct channel…'), findsOneWidget);
+    b.textDone[0].complete('sent over a direct channel');
+    await t.pump();
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byTooltip('Open full screen'), findsOneWidget);
+    expect(find.text('Sending text to pc…'), findsNothing);
+    await unmount(t);
+  });
+
+  testWidgets('a failed send from the full-screen page keeps it open with '
+      'the text', (t) async {
+    final b = HomeFake(holdText: true);
+    await pump(t, b);
+    await t.tap(find.byTooltip('Open full screen'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'keep me');
+    await t.pump();
+    await t.tap(find.text('Send text → pc'));
+    await t.pump();
+    b.textDone[0].completeError('no route');
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byTooltip('Open full screen'), findsNothing);
+    expect(find.text('keep me'), findsOneWidget);
+    await unmount(t);
+  });
+
   testWidgets('a text send shows the route it is trying', (t) async {
     final b = HomeFake(holdText: true);
     await pump(t, b);
@@ -238,9 +285,7 @@ void main() {
     await unmount(t);
   });
 
-  testWidgets('a file send shows its progress once, on the button', (
-    t,
-  ) async {
+  testWidgets('a file send shows its progress once, on the button', (t) async {
     final b = HomeFake();
     await pump(t, b);
     await paste(t, file('a.txt'));
