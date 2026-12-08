@@ -107,6 +107,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final List<Received> _history = [];
 
   final _text = TextEditingController();
+
+  /// Ticks on every setState, so a page that draws Home's Send button (the
+  /// full-screen text page) redraws it as Home changes.
+  final _changes = ValueNotifier<int>(0);
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _changes.value++;
+  }
+
   StreamSubscription<AdropEvent>? _events;
   Timer? _poll;
   final Set<String> _answering = {};
@@ -131,6 +142,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _retry?.cancel();
     _poll?.cancel();
     _text.dispose();
+    _changes.dispose();
     super.dispose();
   }
 
@@ -484,22 +496,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ? context.l10n.textOrEmptyForClipboard
       : context.l10n.textToSend;
 
-  /// The Clipboard field on a whole page; its Send is this page's Send.
-  Future<void> _openTextPage() async {
-    final send = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => TextPage(
-          controller: _text,
-          hint: _textHint,
-          canSend: () => _canSend,
-          sendLabel: () => _target == null
-              ? context.l10n.selectDeviceFirst
-              : '$_sendLabel → $_target',
-        ),
+  /// The Clipboard field on a whole page, with Home's own Send button: the
+  /// page stays while the send runs and closes when nothing is left to send.
+  Future<void> _openTextPage() => Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => TextPage(
+        controller: _text,
+        hint: _textHint,
+        changes: _changes,
+        sendButton: (page) => _sendButton(onTap: () => _sendFromPage(page)),
       ),
-    );
-    if (send == true && mounted && _canSend) await _send();
+    ),
+  );
+
+  Future<void> _sendFromPage(BuildContext page) async {
+    await _send();
+    final done =
+        !_sending && !_sendingText && !_hasStaged && _text.text.isEmpty;
+    if (done && page.mounted) Navigator.pop(page);
   }
 
   /// Sends this PC's clipboard, as the "Send clipboard" button does with an
@@ -1066,7 +1081,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         );
 
   /// The one primary action, with what it would send or where it is.
-  Widget _sendButton() {
+  Widget _sendButton({VoidCallback? onTap}) {
     final l = context.l10n;
     final noTarget = _target == null;
     final busy = _sending || _sendingText;
@@ -1098,7 +1113,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       detail: detail,
       pct: pct,
       busy: busy,
-      onTap: _canSend ? _send : null,
+      onTap: _canSend ? (onTap ?? _send) : null,
     );
   }
 

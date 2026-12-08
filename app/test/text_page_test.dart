@@ -1,35 +1,34 @@
-import 'package:adrop_app/ui/send_button.dart';
 import 'package:adrop_app/ui/text_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  /// Opens a TextPage over a blank page; returns what it closed with.
-  Future<List<Object?>> open(
+  /// Opens a TextPage over a blank page. Its Send button is a stand-in that
+  /// shows [label]'s value and closes the page.
+  Future<void> open(
     WidgetTester t,
     TextEditingController c, {
-    bool emptyCanSend = false,
+    ValueNotifier<String>? label,
   }) async {
-    final closed = <Object?>[];
+    final l = label ?? ValueNotifier('Send text → pc');
     await t.pumpWidget(
       MaterialApp(
         home: Builder(
           builder: (context) => TextButton(
-            onPressed: () async {
-              closed.add(
-                await Navigator.push<bool>(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => TextPage(
-                      controller: c,
-                      hint: 'Text to send',
-                      canSend: () => emptyCanSend || c.text.isNotEmpty,
-                      sendLabel: () => 'Send text → pc',
-                    ),
+            onPressed: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => TextPage(
+                  controller: c,
+                  hint: 'Text to send',
+                  changes: l,
+                  sendButton: (page) => TextButton(
+                    onPressed: () => Navigator.pop(page),
+                    child: Text(l.value),
                   ),
                 ),
-              );
-            },
+              ),
+            ),
             child: const Text('open'),
           ),
         ),
@@ -37,42 +36,53 @@ void main() {
     );
     await t.tap(find.text('open'));
     await t.pumpAndSettle();
-    return closed;
   }
-
-  SendButton send(WidgetTester t) =>
-      t.widget<SendButton>(find.byType(SendButton));
 
   testWidgets('the page edits the same text, and Back keeps it', (t) async {
     final c = TextEditingController(text: 'first line');
-    final closed = await open(t, c);
+    await open(t, c);
     expect(find.text('first line'), findsOneWidget);
     await t.enterText(find.byType(TextField), 'first line\nsecond line');
     await t.pageBack();
     await t.pumpAndSettle();
     expect(c.text, 'first line\nsecond line');
-    expect(closed, [null]);
+    expect(find.text('open'), findsOneWidget);
   });
 
-  testWidgets('Send acts only with something to send, and closes with true', (
-    t,
-  ) async {
-    final c = TextEditingController();
-    final closed = await open(t, c);
-    expect(send(t).onTap, isNull);
-    await t.enterText(find.byType(TextField), 'hello');
+  testWidgets('the Send button is redrawn as Home changes', (t) async {
+    final label = ValueNotifier('Send text → pc');
+    await open(t, TextEditingController(text: 'hi'), label: label);
+    label.value = 'Sending text to pc…';
     await t.pump();
-    expect(send(t).onTap, isNotNull);
-    await t.tap(find.text('Send text → pc'));
+    expect(find.text('Sending text to pc…'), findsOneWidget);
+    await t.tap(find.text('Sending text to pc…'));
     await t.pumpAndSettle();
-    expect(closed, [true]);
-    expect(c.text, 'hello');
+    expect(find.text('open'), findsOneWidget);
   });
 
-  testWidgets('empty text can send where the PC sends its clipboard', (
+  testWidgets('Preview draws Markdown and Edit goes back to the text', (
     t,
   ) async {
-    await open(t, TextEditingController(), emptyCanSend: true);
-    expect(send(t).onTap, isNotNull);
+    final c = TextEditingController(text: '# Title\n\n- **bold** item');
+    await open(t, c);
+    await t.tap(find.byKey(const Key('markdown-preview')));
+    await t.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byKey(const Key('markdown-body')), findsOneWidget);
+    // Drawn: no "#" or "**" left in what is shown.
+    expect(find.textContaining('Title', findRichText: true), findsWidgets);
+    expect(find.textContaining('**', findRichText: true), findsNothing);
+    expect(find.textContaining('# ', findRichText: true), findsNothing);
+    await t.tap(find.byKey(const Key('markdown-preview')));
+    await t.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+    expect(c.text, '# Title\n\n- **bold** item');
+  });
+
+  testWidgets('Preview of empty text says there is nothing yet', (t) async {
+    await open(t, TextEditingController());
+    await t.tap(find.byKey(const Key('markdown-preview')));
+    await t.pumpAndSettle();
+    expect(find.text('Nothing to preview yet'), findsOneWidget);
   });
 }

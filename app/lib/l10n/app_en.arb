@@ -170,6 +170,12 @@
   "@clipboard": {
     "description": "Section title: the text field and the clipboard."
   },
+  "preview": "Preview",
+  "@preview": {
+    "description": "Full-screen text page: show the text drawn as Markdown."
+  },
+  "edit": "Edit",
+  "nothingToPreview": "Nothing to preview yet",
   "openFullScreen": "Open full screen",
   "@openFullScreen": {
     "description": "Tooltip of the button in the Clipboard field that opens the text on a whole page."

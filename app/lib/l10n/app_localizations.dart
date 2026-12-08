@@ -368,6 +368,24 @@ abstract class AppLocalizations {
   /// **'Clipboard'**
   String get clipboard;
 
+  /// Full-screen text page: show the text drawn as Markdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get preview;
+
+  /// No description provided for @edit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get edit;
+
+  /// No description provided for @nothingToPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to preview yet'**
+  String get nothingToPreview;
+
   /// Tooltip of the button in the Clipboard field that opens the text on a whole page.
   ///
   /// In en, this message translates to:
