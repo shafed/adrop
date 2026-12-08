@@ -265,6 +265,55 @@ void main() {
     await unmount(t);
   });
 
+  testWidgets('Clear empties the received list and leaves the files', (
+    t,
+  ) async {
+    final b = HomeFake();
+    await pump(t, b);
+    final got = file('got.txt');
+    b.live!.add(
+      AdropEvent.fromJson({
+        'kind': 'recv-file-done',
+        'peer': 'pc',
+        'file': 'got.txt',
+        'path': got,
+      }),
+    );
+    b.live!.add(
+      AdropEvent.fromJson({
+        'kind': 'recv-done',
+        'file': 'clipboard',
+        'peer': 'pc',
+      }),
+    );
+    await t.pump();
+    expect(find.text('got.txt'), findsOneWidget);
+    expect(find.text('clipboard'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('clear-history')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    expect(find.text('got.txt'), findsOneWidget, reason: 'Cancel keeps it');
+
+    await t.tap(find.byKey(const Key('clear-history')));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(FilledButton, 'Clear'));
+    await t.pumpAndSettle();
+    expect(find.text('got.txt'), findsNothing);
+    expect(find.text('clipboard'), findsNothing);
+    expect(find.text('Received'), findsNothing);
+    expect(File(got).existsSync(), isTrue, reason: 'the file stays on disk');
+
+    // The page built again, as after a resize or a return from another page,
+    // and a poll of the daemon: the list stays empty.
+    await t.pumpWidget(MaterialApp(home: HomePage(backend: b)));
+    await t.pump(const Duration(seconds: 6));
+    expect(find.text('got.txt'), findsNothing);
+    expect(find.byKey(const Key('clear-history')), findsNothing);
+    await unmount(t);
+  });
+
   testWidgets('a failing event stream is retried once per failure', (t) async {
     final b = HomeFake(eventsFail: true);
     await pump(t, b);
