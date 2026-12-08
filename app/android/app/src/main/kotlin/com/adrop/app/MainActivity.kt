@@ -77,6 +77,7 @@ class MainActivity : FlutterActivity() {
                     intent.getStringExtra(Intent.EXTRA_TEXT)?.let { text ->
                         val f = File(cacheDir, "shared/text.txt").apply { parentFile?.mkdirs(); writeText(text) }
                         synchronized(shared) { shared.add(f.path) }
+                        sharedReady()
                     }
                 }
             }
@@ -97,9 +98,24 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun trackCopy(job: () -> Unit) {
-        val f = worker.submit { job() }
+        val f = worker.submit {
+            try {
+                job()
+            } finally {
+                sharedReady()
+            }
+        }
         synchronized(copying) { copying.add(f) }
     }
+
+    /**
+     * Tells the UI that shared content waits in takeShared. A share into the
+     * app that is already open comes through onNewIntent, and the UI looked
+     * for shared content only when it started or resumed, so the file waited
+     * for the next cold start. On a cold start nobody listens yet; the UI
+     * takes it as it starts.
+     */
+    private fun sharedReady() = Core.emit("""{"kind":"shared"}""")
 
     /** Waits for the copies of shared files that are still running. */
     private fun awaitCopies() {

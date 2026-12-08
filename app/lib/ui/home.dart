@@ -221,6 +221,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           _inTitle = 'Receiving from ${e.peer} failed: ${e.err}';
           _inProgress = null;
         });
+      case 'shared':
+        // Shared into the app while it is open (Android onNewIntent).
+        if (b is ChannelBackend) _takeShared();
       case 'pair-request':
         if (e.pair != null) _answerPairing(e.pair!);
       case 'pair-done' ||
