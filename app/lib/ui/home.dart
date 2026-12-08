@@ -15,6 +15,7 @@ import 'devices.dart';
 import 'pair.dart';
 import 'paths.dart';
 import 'queue.dart';
+import 'send_button.dart';
 import 'settings.dart';
 import 'share.dart';
 import 'text_page.dart';
@@ -1064,15 +1065,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           onPressed: onTap,
         );
 
-  /// The one primary action. Active: the icon's teal tile with the falling
-  /// arrow. Sending: the same tile with a spinner. Cannot act: a flat dim
-  /// slab, no gradient, no shadow, low-contrast text with the reason.
+  /// The one primary action, with what it would send or where it is.
   Widget _sendButton() {
     final l = context.l10n;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     final noTarget = _target == null;
     final busy = _sending || _sendingText;
-    final lit = _canSend || busy;
     final target = _target ?? '';
     final pct = _sending ? _sendPct : null;
     // The second line: the file and its percentage, else the route.
@@ -1096,108 +1093,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         : _canSend
         ? '$_sendLabel → $_target'
         : _sendLabel;
-    final dimFill = dark ? const Color(0xFF0E3138) : const Color(0xFFCBDADD);
-    final dimInk = dark ? const Color(0xFF7FA8AE) : const Color(0xFF486066);
-    final fg = lit ? Colors.white : dimInk;
-    final radius = BorderRadius.circular(AdropTheme.rBig);
-    return Semantics(
-      button: true,
-      enabled: _canSend,
-      child: Container(
-        width: double.infinity,
-        constraints: BoxConstraints(minHeight: lit ? 62 : 52),
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          gradient: lit ? AdropTheme.brandGradient : null,
-          color: lit ? null : dimFill,
-          boxShadow: _canSend
-              ? [
-                  BoxShadow(
-                    color: AdropTheme.tealDeep.withValues(alpha: 0.35),
-                    blurRadius: 18,
-                    offset: const Offset(0, 7),
-                  ),
-                ]
-              : null,
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: radius,
-            onTap: _canSend ? _send : null,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (busy)
-                        const Padding(
-                          padding: EdgeInsets.all(7),
-                          child: SizedBox(
-                            width: 26,
-                            height: 26,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 3.5,
-                              strokeCap: StrokeCap.round,
-                              color: Colors.white,
-                              backgroundColor: Color(0x44FFFFFF),
-                            ),
-                          ),
-                        )
-                      else
-                        TrayGlyph(
-                          size: lit ? 40 : 28,
-                          color: fg,
-                          stroke: 0.1,
-                          shadow: _canSend,
-                        ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          label,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: fg,
-                            fontWeight: lit ? FontWeight.w800 : FontWeight.w600,
-                            fontSize: lit ? 17 : 15,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (detail != null)
-                    Text(
-                      detail,
-                      key: const Key('send-detail'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xDDFFFFFF),
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                      ),
-                    ),
-                  if (pct != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 2, 8, 4),
-                      child: LinearProgressIndicator(
-                        key: const Key('send-progress'),
-                        value: pct / 100,
-                        minHeight: 4,
-                        borderRadius: BorderRadius.circular(2),
-                        color: Colors.white,
-                        backgroundColor: const Color(0x44FFFFFF),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+    return SendButton(
+      label: label,
+      detail: detail,
+      pct: pct,
+      busy: busy,
+      onTap: _canSend ? _send : null,
     );
   }
 

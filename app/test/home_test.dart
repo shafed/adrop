@@ -261,9 +261,7 @@ void main() {
     await unmount(t);
   });
 
-  testWidgets('a file send shows its progress once, on the button', (
-    t,
-  ) async {
+  testWidgets('a file send shows its progress once, on the button', (t) async {
     final b = HomeFake();
     await pump(t, b);
     await paste(t, file('a.txt'));

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
+import 'send_button.dart';
 import 'theme.dart';
 
 /// The Clipboard field on a whole page, for text too long for the field on
@@ -49,12 +50,11 @@ class TextPage extends StatelessWidget {
               ListenableBuilder(
                 listenable: controller,
                 builder: (context, _) {
-                  final can = canSend();
-                  return FilledButton(
-                    onPressed: can
+                  return SendButton(
+                    label: sendLabel(),
+                    onTap: canSend()
                         ? () => Navigator.of(context).pop(true)
                         : null,
-                    child: Text(sendLabel(), overflow: TextOverflow.ellipsis),
                   );
                 },
               ),

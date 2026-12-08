@@ -1,3 +1,4 @@
+import 'package:adrop_app/ui/send_button.dart';
 import 'package:adrop_app/ui/text_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,8 +40,8 @@ void main() {
     return closed;
   }
 
-  FilledButton send(WidgetTester t) =>
-      t.widget<FilledButton>(find.widgetContaining('Send text → pc'));
+  SendButton send(WidgetTester t) =>
+      t.widget<SendButton>(find.byType(SendButton));
 
   testWidgets('the page edits the same text, and Back keeps it', (t) async {
     final c = TextEditingController(text: 'first line');
@@ -58,10 +59,10 @@ void main() {
   ) async {
     final c = TextEditingController();
     final closed = await open(t, c);
-    expect(send(t).onPressed, isNull);
+    expect(send(t).onTap, isNull);
     await t.enterText(find.byType(TextField), 'hello');
     await t.pump();
-    expect(send(t).onPressed, isNotNull);
+    expect(send(t).onTap, isNotNull);
     await t.tap(find.text('Send text → pc'));
     await t.pumpAndSettle();
     expect(closed, [true]);
@@ -72,11 +73,6 @@ void main() {
     t,
   ) async {
     await open(t, TextEditingController(), emptyCanSend: true);
-    expect(send(t).onPressed, isNotNull);
+    expect(send(t).onTap, isNotNull);
   });
-}
-
-extension on CommonFinders {
-  Finder widgetContaining(String text) =>
-      find.ancestor(of: find.text(text), matching: find.byType(FilledButton));
 }
