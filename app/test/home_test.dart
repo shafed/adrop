@@ -196,6 +196,29 @@ void main() {
     await unmount(t);
   });
 
+  testWidgets('the Clipboard field opens full screen and sends from there', (
+    t,
+  ) async {
+    final b = HomeFake(holdText: true);
+    await pump(t, b);
+    await t.enterText(find.byType(TextField), 'hello');
+    await t.pump();
+    await t.tap(find.byTooltip('Open full screen'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'hello\nworld');
+    await t.pump();
+    await t.tap(find.text('Send text → pc'));
+    // Not pumpAndSettle: the held send's spinner never settles.
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(b.texts, ['hello\nworld']);
+    expect(find.text('Sending text to pc…'), findsOneWidget);
+    b.textDone[0].complete('sent over a direct channel');
+    await t.pump();
+    await t.pump();
+    await unmount(t);
+  });
+
   testWidgets('a text send shows the route it is trying', (t) async {
     final b = HomeFake(holdText: true);
     await pump(t, b);

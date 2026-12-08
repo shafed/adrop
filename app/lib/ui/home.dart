@@ -17,6 +17,7 @@ import 'paths.dart';
 import 'queue.dart';
 import 'settings.dart';
 import 'share.dart';
+import 'text_page.dart';
 import 'theme.dart';
 
 /// The one screen: where to send, what to send, what came in.
@@ -478,6 +479,28 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       !_sendingText &&
       (_hasStaged || _text.text.isNotEmpty || b.canSendOwnClipboard);
 
+  String get _textHint => b.canSendOwnClipboard
+      ? context.l10n.textOrEmptyForClipboard
+      : context.l10n.textToSend;
+
+  /// The Clipboard field on a whole page; its Send is this page's Send.
+  Future<void> _openTextPage() async {
+    final send = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TextPage(
+          controller: _text,
+          hint: _textHint,
+          canSend: () => _canSend,
+          sendLabel: () => _target == null
+              ? context.l10n.selectDeviceFirst
+              : '$_sendLabel → $_target',
+        ),
+      ),
+    );
+    if (send == true && mounted && _canSend) await _send();
+  }
+
   /// Sends this PC's clipboard, as the "Send clipboard" button does with an
   /// empty text field.
   Future<void> _sendClipboard() => _sendTextOrClipboard('');
@@ -809,9 +832,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         minLines: twoCols ? 3 : (_text.text.isEmpty ? 1 : 2),
         maxLines: 6,
         decoration: InputDecoration(
-          hintText: b.canSendOwnClipboard
-              ? l.textOrEmptyForClipboard
-              : l.textToSend,
+          hintText: _textHint,
+          suffixIcon: IconButton(
+            tooltip: l.openFullScreen,
+            icon: const Icon(Icons.open_in_full),
+            onPressed: _openTextPage,
+          ),
         ),
       ),
     ];
