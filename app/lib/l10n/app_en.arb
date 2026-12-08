@@ -170,6 +170,10 @@
   "@clipboard": {
     "description": "Section title: the text field and the clipboard."
   },
+  "openFullScreen": "Open full screen",
+  "@openFullScreen": {
+    "description": "Tooltip of the button in the Clipboard field that opens the text on a whole page."
+  },
   "textOrEmptyForClipboard": "Text, or empty for clipboard",
   "@textOrEmptyForClipboard": {
     "description": "Hint of the text field on the computer: sent empty, it sends the clipboard."

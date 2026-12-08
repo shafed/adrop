@@ -196,6 +196,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get clipboard => 'Буфер обмена';
 
   @override
+  String get openFullScreen => 'Развернуть на весь экран';
+
+  @override
   String get textOrEmptyForClipboard => 'Текст или пусто — буфер обмена';
 
   @override

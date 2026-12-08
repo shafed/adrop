@@ -45,6 +45,7 @@
   "folder": "Папка",
   "selectDeviceToAttach": "Чтобы прикрепить файлы, сначала выберите устройство.",
   "clipboard": "Буфер обмена",
+  "openFullScreen": "Развернуть на весь экран",
   "textOrEmptyForClipboard": "Текст или пусто — буфер обмена",
   "textToSend": "Текст для отправки",
   "clear": "Очистить",

@@ -368,6 +368,12 @@ abstract class AppLocalizations {
   /// **'Clipboard'**
   String get clipboard;
 
+  /// Tooltip of the button in the Clipboard field that opens the text on a whole page.
+  ///
+  /// In en, this message translates to:
+  /// **'Open full screen'**
+  String get openFullScreen;
+
   /// Hint of the text field on the computer: sent empty, it sends the clipboard.
   ///
   /// In en, this message translates to:
