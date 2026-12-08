@@ -2,12 +2,14 @@ package com.adrop.app
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.app.LocaleManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import android.os.LocaleList
 import android.os.Looper
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
@@ -177,6 +179,20 @@ class MainActivity : FlutterActivity() {
                             val key = call.argument<String>("key")!!
                             Core.prefs(this).edit().putBoolean(key, call.argument<Boolean>("value") == true).apply()
                             if (key != "background") restartCore()
+                            null
+                        }
+                        // The per-app language (Android 13+), the one Settings →
+                        // Apps → adrop → Language shows: "" follows the
+                        // system; null where there is none.
+                        "appLanguage" -> if (Build.VERSION.SDK_INT >= 33)
+                            getSystemService(LocaleManager::class.java).applicationLocales.toLanguageTags()
+                        else null
+                        "setAppLanguage" -> {
+                            if (Build.VERSION.SDK_INT >= 33) {
+                                val tag = call.arguments as String
+                                val list = if (tag.isEmpty()) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(tag)
+                                main.post { getSystemService(LocaleManager::class.java).applicationLocales = list }
+                            }
                             null
                         }
                         "takeShared" -> { awaitCopies(); synchronized(shared) { shared.toList().also { shared.clear() } } }
