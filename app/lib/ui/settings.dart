@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../backend/backend.dart';
 import '../backend/channel_backend.dart';
 import '../l10n/l10n.dart';
+import '../l10n/language.dart';
 import 'theme.dart';
 import 'update_tile.dart';
 
@@ -84,6 +85,18 @@ class _SettingsPageState extends State<SettingsPage> {
             child: UpdateTile(backend: widget.backend),
           ),
         ),
+        ValueListenableBuilder(
+          valueListenable: language,
+          builder: (context, code, _) => code == null
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Panel(
+                    padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+                    child: _languageTile(context, code),
+                  ),
+                ),
+        ),
         if (_phone case final phone?) ...[
           for (final k in _keys)
             Padding(
@@ -113,6 +126,26 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Text(context.l10n.settingsRestartNote),
           ),
         ],
+      ],
+    ),
+  );
+
+  /// The app's language: the system's, or English or Russian by their own
+  /// names.
+  Widget _languageTile(BuildContext context, String code) => ListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+    title: Text(context.l10n.language),
+    trailing: DropdownButton<String>(
+      key: const Key('language'),
+      value: code,
+      underline: const SizedBox.shrink(),
+      onChanged: (c) {
+        if (c != null && c != code) language.choose(c);
+      },
+      items: [
+        DropdownMenuItem(value: '', child: Text(context.l10n.languageSystem)),
+        const DropdownMenuItem(value: 'en', child: Text('English')),
+        const DropdownMenuItem(value: 'ru', child: Text('Русский')),
       ],
     ),
   );

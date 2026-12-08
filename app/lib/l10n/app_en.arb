@@ -16,6 +16,11 @@
   },
   "pairADevice": "Pair a device",
   "devices": "Devices",
+  "language": "Language",
+  "languageSystem": "System",
+  "@languageSystem": {
+    "description": "Settings, Language: follow the language of the system."
+  },
   "settings": "Settings",
   "shareAdrop": "Share adrop",
   "@shareAdrop": {

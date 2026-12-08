@@ -31,6 +31,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get devices => 'Устройства';
 
   @override
+  String get language => 'Язык';
+
+  @override
+  String get languageSystem => 'Как в системе';
+
+  @override
   String get settings => 'Настройки';
 
   @override

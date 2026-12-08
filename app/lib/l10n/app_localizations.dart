@@ -140,6 +140,18 @@ abstract class AppLocalizations {
   /// **'Devices'**
   String get devices;
 
+  /// No description provided for @language.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get language;
+
+  /// Settings, Language: follow the language of the system.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get languageSystem;
+
   /// No description provided for @settings.
   ///
   /// In en, this message translates to:

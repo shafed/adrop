@@ -31,6 +31,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get devices => 'Devices';
 
   @override
+  String get language => 'Language';
+
+  @override
+  String get languageSystem => 'System';
+
+  @override
   String get settings => 'Settings';
 
   @override
