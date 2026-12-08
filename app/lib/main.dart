@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'backend/backend.dart';
+import 'l10n/l10n.dart';
 import 'ui/home.dart';
 import 'ui/theme.dart';
 
@@ -15,6 +16,8 @@ class AdropApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'adrop',
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       theme: AdropTheme.build(Brightness.light),
       darkTheme: AdropTheme.build(Brightness.dark),
       home: HomePage(backend: backend),

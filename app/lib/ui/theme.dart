@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/l10n.dart';
+
 /// Look taken from the app icon: a deep teal tile (vertical gradient, corner
 /// about 22% of the side), a thick white download arrow with round ends
 /// falling into a tray. Light surfaces carry a faint teal tint, ink is
@@ -388,7 +390,7 @@ class AdropBar extends StatelessWidget implements PreferredSizeWidget {
                 children: [
                   if (canPop)
                     IconButton(
-                      tooltip: 'Back',
+                      tooltip: context.l10n.back,
                       color: Colors.white,
                       icon: const BrandIcon(BrandKind.back),
                       style: IconButton.styleFrom(

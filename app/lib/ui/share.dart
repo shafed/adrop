@@ -4,6 +4,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../backend/backend.dart';
 import '../backend/channel_backend.dart';
+import '../l10n/l10n.dart';
 import '../release.dart';
 import 'theme.dart';
 import 'update_tile.dart';
@@ -58,12 +59,12 @@ class _SharePageState extends State<SharePage> {
         .catchError((_) {});
   }
 
-  static String _why(Object e) {
-    if (e is! BackendException) return 'Sharing failed: $e';
+  static String _why(AppLocalizations l, Object e) {
+    if (e is! BackendException) return l.sharingFailed('$e');
     return switch (e.code) {
-      'share-none' => 'No app on this phone can take it.',
-      'share-copy' => 'Could not copy the app file: ${e.message}',
-      _ => 'Sharing failed: ${e.message}',
+      'share-none' => l.shareNoApp,
+      'share-copy' => l.shareCopyFailed(e.message),
+      _ => l.sharingFailed(e.message),
     };
   }
 
@@ -73,15 +74,17 @@ class _SharePageState extends State<SharePage> {
   }
 
   Future<void> _shareLink(ChannelBackend phone) async {
+    final l = context.l10n;
     setState(() => _linkError = null);
     try {
-      await phone.shareLink('$shareText\n$apkLink');
+      await phone.shareLink('${l.shareText}\n$apkLink');
     } catch (e) {
-      if (mounted) setState(() => _linkError = _why(e));
+      if (mounted) setState(() => _linkError = _why(l, e));
     }
   }
 
   Future<void> _shareApk(ChannelBackend phone) async {
+    final l = context.l10n;
     // A previous failure is not kept on screen under a new attempt.
     setState(() {
       _busy = true;
@@ -90,17 +93,18 @@ class _SharePageState extends State<SharePage> {
     try {
       await phone.shareApk();
     } catch (e) {
-      if (mounted) setState(() => _apkError = _why(e));
+      if (mounted) setState(() => _apkError = _why(l, e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _open() async {
+    final l = context.l10n;
     setState(() => _openError = null);
     final ok = await widget.openPage(releasePage);
     if (mounted && !ok) {
-      setState(() => _openError = 'Could not open the browser. The page is:');
+      setState(() => _openError = l.cannotOpenBrowser);
     }
   }
 
@@ -161,13 +165,16 @@ class _SharePageState extends State<SharePage> {
           if (_version.isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(
-              'Version $_version',
+              context.l10n.version(_version),
               key: const Key('share-version'),
               style: TextStyle(color: s.onSurfaceVariant),
             ),
           ],
           const SizedBox(height: 12),
-          Text(aboutText, style: TextStyle(color: s.onSurfaceVariant)),
+          Text(
+            context.l10n.aboutText,
+            style: TextStyle(color: s.onSurfaceVariant),
+          ),
         ],
       ),
     );
@@ -175,25 +182,26 @@ class _SharePageState extends State<SharePage> {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final phone = _phone;
     final copy = _row(
       id: 'copy',
       icon: const BrandIcon(BrandKind.copy),
-      title: 'Copy link',
+      title: l.copyLink,
       subtitle: _copied
-          ? 'Copied'
-          : (phone == null ? 'The download page' : 'The Android app'),
+          ? l.copied
+          : (phone == null ? l.theDownloadPage : l.theAndroidApp),
       onTap: _copy,
     );
     final qr = _row(
       id: 'qr',
       icon: const BrandIcon(BrandKind.qr),
-      title: 'QR code',
-      subtitle: 'Scan it to open the download page',
+      title: l.qrCode,
+      subtitle: l.scanToOpenDownloadPage,
       onTap: () => showReleaseQr(context),
     );
     return Scaffold(
-      appBar: const AdropBar(title: 'Share adrop'),
+      appBar: AdropBar(title: l.shareAdrop),
       body: PageBody(
         main: [
           _header(),
@@ -201,8 +209,8 @@ class _SharePageState extends State<SharePage> {
             _row(
               id: 'link',
               icon: const BrandIcon(BrandKind.share),
-              title: 'Share link',
-              subtitle: 'Send the link to the Android app',
+              title: l.shareLink,
+              subtitle: l.shareLinkSub,
               error: _linkError,
               onTap: () => _shareLink(phone),
             ),
@@ -211,8 +219,8 @@ class _SharePageState extends State<SharePage> {
             _row(
               id: 'apk',
               icon: const BrandIcon(BrandKind.phone),
-              title: 'Send the app file',
-              subtitle: 'The app installed here, without the internet',
+              title: l.sendAppFile,
+              subtitle: l.sendAppFileSub,
               error: _apkError,
               trailing: _busy
                   ? const SizedBox.square(
@@ -228,8 +236,8 @@ class _SharePageState extends State<SharePage> {
             _row(
               id: 'open',
               icon: const Icon(Icons.open_in_new),
-              title: 'Open download page',
-              subtitle: 'In the browser',
+              title: l.openDownloadPage,
+              subtitle: l.inTheBrowser,
               error: _openError,
               extra: _openError == null
                   ? null
@@ -252,7 +260,7 @@ Future<void> showReleaseQr(BuildContext context) => showDialog<void>(
   context: context,
   builder: (context) => AlertDialog(
     key: const Key('share-qr-dialog'),
-    title: const Text('Download adrop'),
+    title: Text(context.l10n.downloadAdrop),
     content: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -283,7 +291,7 @@ Future<void> showReleaseQr(BuildContext context) => showDialog<void>(
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Close'),
+        child: Text(context.l10n.close),
       ),
     ],
   ),

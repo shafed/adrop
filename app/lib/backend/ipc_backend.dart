@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../l10n/l10n.dart';
 import '../ui/paths.dart';
 import 'arch_install.dart';
 import 'backend.dart';
@@ -59,9 +60,7 @@ class IpcBackend implements Backend {
   static Future<void> _installPackage(String path, String sha256) {
     if (Platform.resolvedExecutable != packagedWindow) {
       throw BackendException(
-        'This window is not the one of the Arch package '
-        '(${Platform.resolvedExecutable}): install the update with '
-        '`adrop update install` or from the release page.',
+        systemL10n().notArchWindow(Platform.resolvedExecutable),
       );
     }
     return ArchInstaller().install(path, sha256);
@@ -110,7 +109,7 @@ class IpcBackend implements Backend {
         0,
       );
     } on IOException {
-      throw BackendException('The adrop daemon is not running.');
+      throw BackendException(systemL10n().daemonNotRunning);
     }
   }
 
@@ -150,7 +149,7 @@ class IpcBackend implements Backend {
     await for (final r in _stream({'cmd': 'subscribe'})) {
       if (r['event'] != null) yield AdropEvent.fromJson(r['event']);
     }
-    throw BackendException('The daemon stopped.');
+    throw BackendException(systemL10n().daemonStopped);
   }
 
   @override
@@ -268,12 +267,12 @@ class IpcBackend implements Backend {
     final r = await _call({'cmd': 'update-download'});
     final path = (r['update']?['path'] ?? '') as String;
     if (path.isEmpty) {
-      throw BackendException('The daemon did not return the installer.');
+      throw BackendException(systemL10n().daemonNoInstaller);
     }
     // The answer comes over a local port: a process holding it must not
     // choose what this window starts.
     if (!inDir(path, updateDir, windows: windows)) {
-      throw BackendException('The installer is not in $updateDir: $path');
+      throw BackendException(systemL10n().installerNotInDir(updateDir, path));
     }
     await launchInstaller(path, (r['update']?['sha256'] ?? '') as String);
   }
