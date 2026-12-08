@@ -41,7 +41,7 @@ func TestLiveHubManager(t *testing.T) {
 	if os.Getenv("ADROP_LIVE_HUBS") == "" {
 		t.Skip("set ADROP_LIVE_HUBS=1 to run against public hubs")
 	}
-	n, err := Open(t.TempDir(), nil)
+	n, err := Open(nodeDir(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
