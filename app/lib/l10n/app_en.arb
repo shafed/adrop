@@ -1,0 +1,590 @@
+{
+  "@@locale": "en",
+  "cancel": "Cancel",
+  "close": "Close",
+  "details": "Details",
+  "@details": {
+    "description": "Expands hidden details: device keys, a full error text."
+  },
+  "back": "Back",
+  "@back": {
+    "description": "Tooltip of the bar's back arrow."
+  },
+  "pair": "Pair",
+  "@pair": {
+    "description": "Button: pair with this device; the bar's caption for the pairing page."
+  },
+  "pairADevice": "Pair a device",
+  "devices": "Devices",
+  "settings": "Settings",
+  "shareAdrop": "Share adrop",
+  "@shareAdrop": {
+    "description": "Title of the page that tells others about the app."
+  },
+  "share": "Share",
+  "@share": {
+    "description": "The bar's short caption for the Share adrop page."
+  },
+  "waitingToSend": "Waiting to send",
+  "@waitingToSend": {
+    "description": "Title of the queue page: sends waiting for a channel to their device."
+  },
+  "queue": "Queue",
+  "@queue": {
+    "description": "The bar's short caption for the queue page."
+  },
+  "fingerprint": "Fingerprint",
+  "@fingerprint": {
+    "description": "A device key's fingerprint."
+  },
+  "updateCancelled": "The install was cancelled.",
+  "receivingFiles": "Receiving {count} file(s) from {peer}",
+  "@receivingFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "peer": {
+        "type": "String"
+      }
+    }
+  },
+  "receivingFailed": "Receiving from {peer} failed: {error}",
+  "@receivingFailed": {
+    "placeholders": {
+      "peer": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "pairedWithToast": "Paired with {name}",
+  "@pairedWithToast": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pairingDeclined": "Pairing declined",
+  "sentItems": "Sent {count} item(s) to {target}",
+  "@sentItems": {
+    "description": "An item is a file or a folder.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "queuedLine": "Queued: {what}",
+  "@queuedLine": {
+    "description": "What the daemon put in the queue, in its own words.",
+    "placeholders": {
+      "what": {
+        "type": "String"
+      }
+    }
+  },
+  "sendingItemsFailed": "Sending {count} item(s) failed: {error}",
+  "@sendingItemsFailed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "noPathOnClipboard": "No file path on the clipboard",
+  "sendFilesAndText": "Send files and text",
+  "sendItems": "Send {count} item(s)",
+  "@sendItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sendText": "Send text",
+  "sendClipboard": "Send clipboard",
+  "@sendClipboard": {
+    "description": "Sends this computer's own clipboard."
+  },
+  "addFilesOrText": "Add files or text to send",
+  "@addFilesOrText": {
+    "description": "The disabled send button: nothing to send yet."
+  },
+  "noDeviceSelected": "No device selected",
+  "typeTextFirst": "Type the text to send first",
+  "pairingWithCompare": "Pairing with {name}: compare the codes on both screens",
+  "@pairingWithCompare": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "cannotStartDaemon": "Could not start the daemon: {program}: {error}",
+  "@cannotStartDaemon": {
+    "placeholders": {
+      "program": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "thisPc": "this PC",
+  "@thisPc": {
+    "description": "Marks this computer in the Nearby list."
+  },
+  "noPairedDevicesYet": "No paired devices yet",
+  "pairOneBelow": "Pair one below or with the QR button above.",
+  "sendTo": "Send to",
+  "@sendTo": {
+    "description": "Section title: the paired device to send to."
+  },
+  "nearby": "Nearby",
+  "@nearby": {
+    "description": "Section title: unpaired devices on this network."
+  },
+  "nothingNearby": "Nothing nearby",
+  "nearbyShowUpHere": "Devices on this network show up here.",
+  "attach": "Attach",
+  "@attach": {
+    "description": "Section title: buttons to pick files to send."
+  },
+  "files": "Files",
+  "gallery": "Gallery",
+  "camera": "Camera",
+  "folder": "Folder",
+  "selectDeviceToAttach": "Select a device first to attach files.",
+  "clipboard": "Clipboard",
+  "@clipboard": {
+    "description": "Section title: the text field and the clipboard."
+  },
+  "textOrEmptyForClipboard": "Text, or empty for clipboard",
+  "@textOrEmptyForClipboard": {
+    "description": "Hint of the text field on the computer: sent empty, it sends the clipboard."
+  },
+  "textToSend": "Text to send",
+  "clear": "Clear",
+  "@clear": {
+    "description": "Button by the Received title that empties the list."
+  },
+  "clearReceivedTitle": "Clear the received list?",
+  "clearReceivedBody": "Received files stay where they were saved.",
+  "received": "Received",
+  "@received": {
+    "description": "Section title: what came in."
+  },
+  "receivedClipboard": "clipboard",
+  "@receivedClipboard": {
+    "description": "A received clipboard in the Received list, in place of a file name."
+  },
+  "receivedFrom": "from {peer} · {time}",
+  "@receivedFrom": {
+    "placeholders": {
+      "peer": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "sendingText": "Sending text to {target}…",
+  "@sendingText": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "sendingClipboard": "Sending clipboard to {target}…",
+  "@sendingClipboard": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "sendingItems": "Sending {count} item(s) to {target}…",
+  "@sendingItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "selectDeviceFirst": "Select a device first",
+  "cannotOpen": "Could not open {path}: {error}",
+  "@cannotOpen": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "startDaemon": "Start daemon",
+  "andMore": "and {count} more",
+  "@andMore": {
+    "description": "Under the first five staged files.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "retry": "Retry",
+  "hideDetails": "Hide details",
+  "letGoToSend": "Let go to send",
+  "@letGoToSend": {
+    "description": "Files are dragged over the drop zone."
+  },
+  "dropFilesHere": "Drop files here",
+  "ctrlVHint": "Ctrl+V sends a copied path or the clipboard",
+  "renamed": "Renamed",
+  "revoked": "Revoked",
+  "revokeQuestion": "Revoke {name}?",
+  "@revokeQuestion": {
+    "description": "Revoking ends the pairing with that device.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "revokeExplain": "It will no longer be able to send to or receive from this device.",
+  "revoke": "Revoke",
+  "@revoke": {
+    "description": "Ends the pairing with a device."
+  },
+  "thisDevice": "This device",
+  "reticulumAddress": "Reticulum address",
+  "hubs": "Hubs",
+  "@hubs": {
+    "description": "The Reticulum hubs this device is reachable through."
+  },
+  "paired": "Paired",
+  "@paired": {
+    "description": "Section title: the paired devices."
+  },
+  "noPairedDevicesExplain": "No paired devices yet. Pairing lets you send files and the clipboard between this device and another one.",
+  "ping": "Ping",
+  "@ping": {
+    "description": "Checks that a device answers over Reticulum."
+  },
+  "rename": "Rename",
+  "preparingPairingCode": "Preparing the pairing code…",
+  "scanThisQr": "Scan this QR with the device you want to pair.",
+  "pairing": "Pairing…",
+  "runOnOtherDevice": "Run on the other device:",
+  "@runOnOtherDevice": {
+    "description": "Above a command to run on the other device."
+  },
+  "orOnPeer": "Or on a peer:",
+  "@orOnPeer": {
+    "description": "Above the same command, offered as an alternative."
+  },
+  "copyCommand": "Copy command",
+  "waiting": "Waiting…",
+  "pairWithOtherCode": "Pair with another device's code",
+  "scanQr": "Scan QR",
+  "pairNearbyHint": "Devices on the same network also appear under Nearby on the main screen: tap Pair there and compare the 6-digit codes.",
+  "scanPairingQr": "Scan the pairing QR",
+  "@scanPairingQr": {
+    "description": "Title of the camera page."
+  },
+  "pairWithQuestion": "Pair with {name}?",
+  "@pairWithQuestion": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "checkSameCode": "Check that the other screen shows the same code:",
+  "codesMatch": "Codes match",
+  "nothingWaiting": "Nothing is waiting.",
+  "queuedTo": "{what} to {peer}",
+  "@queuedTo": {
+    "description": "What waits (in the daemon's words) and the device it waits for.",
+    "placeholders": {
+      "what": {
+        "type": "String"
+      },
+      "peer": {
+        "type": "String"
+      }
+    }
+  },
+  "tries": "Tries: {count}",
+  "@tries": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "drop": "Drop",
+  "@drop": {
+    "description": "Removes a send from the queue."
+  },
+  "settingBackground": "Receive when the app is closed",
+  "settingBackgroundSub": "Keeps a foreground service running, also after a reboot.",
+  "@settingBackgroundSub": {
+    "description": "Android: a foreground service, shown with a notification."
+  },
+  "settingTapPair": "Pair by code",
+  "settingTapPairSub": "Devices on the same Wi-Fi can pair by tapping and comparing a 6-digit code.",
+  "settingReticulum": "Outside this network",
+  "settingReticulumSub": "Reach paired devices in other networks through public Reticulum hubs.",
+  "settingsRestartNote": "Changes to pairing and Reticulum restart the service.",
+  "sharingFailed": "Sharing failed: {error}",
+  "@sharingFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "shareNoApp": "No app on this phone can take it.",
+  "shareCopyFailed": "Could not copy the app file: {error}",
+  "@shareCopyFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "cannotOpenBrowser": "Could not open the browser. The page is:",
+  "@cannotOpenBrowser": {
+    "description": "The page's address follows below."
+  },
+  "version": "Version {version}",
+  "@version": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutText": "adrop sends files and the clipboard between your own devices, phone and computer.",
+  "@aboutText": {
+    "description": "What adrop is, in one line: the Share page's header."
+  },
+  "shareText": "adrop sends files and the clipboard between your own devices, phone and computer. Install it on Android:",
+  "@shareText": {
+    "description": "What a shared link says before the link itself (the link follows on the next line)."
+  },
+  "copyLink": "Copy link",
+  "copied": "Copied",
+  "theDownloadPage": "The download page",
+  "theAndroidApp": "The Android app",
+  "qrCode": "QR code",
+  "scanToOpenDownloadPage": "Scan it to open the download page",
+  "shareLink": "Share link",
+  "shareLinkSub": "Send the link to the Android app",
+  "sendAppFile": "Send the app file",
+  "sendAppFileSub": "The app installed here, without the internet",
+  "openDownloadPage": "Open download page",
+  "inTheBrowser": "In the browser",
+  "downloadAdrop": "Download adrop",
+  "updateFailed": "Update failed: {error}",
+  "@updateFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "allowInstallApps": "Allow adrop to install apps in the settings that opened, then tap again.",
+  "checking": "Checking…",
+  "upToDate": "Up to date ({current}).",
+  "@upToDate": {
+    "placeholders": {
+      "current": {
+        "type": "String"
+      }
+    }
+  },
+  "newerIsOut": "Version {latest} is out; this is {current}.",
+  "@newerIsOut": {
+    "placeholders": {
+      "latest": {
+        "type": "String"
+      },
+      "current": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadingVersion": "Downloading {version}…",
+  "@downloadingVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "installingVersion": "Installing {version}…",
+  "@installingVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadFromOpenedPage": "Version {version}: download it from the page that opened.",
+  "@downloadFromOpenedPage": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadFromThisPage": "Version {version}: download it from this page:",
+  "@downloadFromThisPage": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "checkForUpdates": "Check for updates",
+  "installVersion": "Install {version}",
+  "@installVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "openPageOfVersion": "Open the page of {version}",
+  "@openPageOfVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "pairedWithLine": "paired with {name}",
+  "@pairedWithLine": {
+    "description": "The phone's answer to a pairing, as the computer's daemon words it.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pongIn": "pong in {time}",
+  "@pongIn": {
+    "description": "Answer to a ping: the round trip time.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "daemonNotRunning": "The adrop daemon is not running.",
+  "daemonStopped": "The daemon stopped.",
+  "daemonNoInstaller": "The daemon did not return the installer.",
+  "installerNotInDir": "The installer is not in {dir}: {path}",
+  "@installerNotInDir": {
+    "placeholders": {
+      "dir": {
+        "type": "String"
+      },
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "notArchWindow": "This window is not the one of the Arch package ({exe}): install the update with `adrop update install` or from the release page.",
+  "@notArchWindow": {
+    "placeholders": {
+      "exe": {
+        "type": "String"
+      }
+    }
+  },
+  "noSha256": "The daemon gave no SHA-256 for {path}.",
+  "@noSha256": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "cannotRunPkexec": "Cannot run pkexec to install the package: {error}",
+  "@cannotRunPkexec": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "notInstalled": "Not installed: {error}",
+  "@notInstalled": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "notAuthorized": "Not authorized to install the update (pkexec): {error}",
+  "@notAuthorized": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "noPolkitAgent": "no polkit authentication agent?",
+  "pacmanFailed": "pacman -U failed (exit {code}): {error}",
+  "@pacmanFailed": {
+    "placeholders": {
+      "code": {
+        "type": "int"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "noOutput": "no output",
+  "daemonNotRestarted": "The update is installed, but the daemon did not restart: {error}",
+  "@daemonNotRestarted": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceNotRunning": "The update is installed, but the adrop service of systemctl --user is not running: restart the daemon yourself (systemctl --user enable --now adrop).",
+  "reopenWindow": "The update is installed; reopen the window ({program}: {error}).",
+  "@reopenWindow": {
+    "placeholders": {
+      "program": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  }
+}

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../backend/backend.dart';
 import '../backend/channel_backend.dart';
+import '../l10n/l10n.dart';
 import 'theme.dart';
 import 'update_tile.dart';
 
@@ -18,20 +19,16 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  static const _keys = {
-    'background': (
-      'Receive when the app is closed',
-      'Keeps a foreground service running, also after a reboot.',
-    ),
-    'tapPair': (
-      'Pair by code',
-      'Devices on the same Wi-Fi can pair by tapping and comparing a 6-digit code.',
-    ),
-    'reticulum': (
-      'Outside this network',
-      'Reach paired devices in other networks through public Reticulum hubs.',
-    ),
-  };
+  /// The phone's switches, by their key in SharedPreferences.
+  static const _keys = ['background', 'tapPair', 'reticulum'];
+
+  /// A switch's title and the line under it.
+  static (String, String) _text(AppLocalizations l, String key) =>
+      switch (key) {
+        'background' => (l.settingBackground, l.settingBackgroundSub),
+        'tapPair' => (l.settingTapPair, l.settingTapPairSub),
+        _ => (l.settingReticulum, l.settingReticulumSub),
+      };
   final Map<String, bool> _values = {};
 
   /// The phone's own settings (Kotlin SharedPreferences); none on the PC.
@@ -45,7 +42,7 @@ class _SettingsPageState extends State<SettingsPage> {
     super.initState();
     final phone = _phone;
     if (phone == null) return;
-    for (final k in _keys.keys) {
+    for (final k in _keys) {
       phone.setting(k).then((v) {
         if (mounted) setState(() => _values[k] = v);
       });
@@ -77,7 +74,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: const AdropBar(title: 'Settings'),
+    appBar: AdropBar(title: context.l10n.settings),
     body: PageBody(
       main: [
         Padding(
@@ -88,18 +85,18 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
         if (_phone case final phone?) ...[
-          for (final e in _keys.entries)
+          for (final k in _keys)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Panel(
                 padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
                 child: SwitchListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                  title: Text(e.value.$1),
-                  subtitle: Text(e.value.$2),
-                  value: _values[e.key] ?? false,
+                  title: Text(_text(context.l10n, k).$1),
+                  subtitle: Text(_text(context.l10n, k).$2),
+                  value: _values[k] ?? false,
                   // One change at a time: each may restart the service.
-                  onChanged: _saving ? null : (v) => _set(phone, e.key, v),
+                  onChanged: _saving ? null : (v) => _set(phone, k, v),
                 ),
               ),
             ),
@@ -111,11 +108,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
-          const Padding(
-            padding: EdgeInsets.all(8),
-            child: Text(
-              'Changes to pairing and Reticulum restart the service.',
-            ),
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text(context.l10n.settingsRestartNote),
           ),
         ],
       ],

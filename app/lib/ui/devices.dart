@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../backend/backend.dart';
 import '../backend/models.dart';
+import '../l10n/l10n.dart';
 import 'pair.dart';
 import 'theme.dart';
 
@@ -56,37 +57,37 @@ class _DevicesPageState extends State<DevicesPage> {
   }
 
   Future<void> _rename(Device d) async {
+    final l = context.l10n;
     final name = await showDialog<String>(
       context: context,
       builder: (_) => _RenameDialog(name: d.name),
     );
     if (!mounted) return;
     if (name != null && name.trim().isNotEmpty) {
-      _do(() => widget.backend.rename(d.fingerprint, name.trim()), 'Renamed');
+      _do(() => widget.backend.rename(d.fingerprint, name.trim()), l.renamed);
     }
   }
 
   Future<void> _revoke(Device d) async {
+    final l = context.l10n;
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: Text('Revoke ${d.name}?'),
-        content: const Text(
-          'It will no longer be able to send to or receive from this device.',
-        ),
+        title: Text(l.revokeQuestion(d.name)),
+        content: Text(l.revokeExplain),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(l.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Revoke'),
+            child: Text(l.revoke),
           ),
         ],
       ),
     );
-    if (ok == true) _do(() => widget.backend.revoke(d.fingerprint), 'Revoked');
+    if (ok == true) _do(() => widget.backend.revoke(d.fingerprint), l.revoked);
   }
 
   static String _fp(String f) => f.length >= 16 ? f.substring(0, 16) : f;
@@ -109,9 +110,9 @@ class _DevicesPageState extends State<DevicesPage> {
       childrenPadding: const EdgeInsets.only(bottom: 4),
       expandedCrossAxisAlignment: CrossAxisAlignment.start,
       dense: true,
-      title: const Text(
-        'Details',
-        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+      title: Text(
+        context.l10n.details,
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
       ),
       children: [for (final r in rows) _kv(context, r.$1, r.$2)],
     ),
@@ -119,11 +120,12 @@ class _DevicesPageState extends State<DevicesPage> {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final s = _status;
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final thisDevice = <Widget>[
-      const SectionTitle('This device'),
+      SectionTitle(l.thisDevice),
       if (s != null)
         Panel(
           role: PanelRole.plain,
@@ -142,9 +144,9 @@ class _DevicesPageState extends State<DevicesPage> {
                 ],
               ),
               _details(context, [
-                ('Fingerprint', _fp(s.fingerprint)),
-                if (s.rnsAddr.isNotEmpty) ('Reticulum address', s.rnsAddr),
-                if (s.rnsHubs.isNotEmpty) ('Hubs', s.rnsHubs.join('\n')),
+                (l.fingerprint, _fp(s.fingerprint)),
+                if (s.rnsAddr.isNotEmpty) (l.reticulumAddress, s.rnsAddr),
+                if (s.rnsHubs.isNotEmpty) (l.hubs, s.rnsHubs.join('\n')),
               ]),
             ],
           ),
@@ -156,7 +158,7 @@ class _DevicesPageState extends State<DevicesPage> {
         ),
     ];
     final paired = <Widget>[
-      const SectionTitle('Paired'),
+      SectionTitle(l.paired),
       if (_devices.isEmpty)
         Panel(
           role: PanelRole.self,
@@ -173,7 +175,7 @@ class _DevicesPageState extends State<DevicesPage> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'No paired devices yet. Pairing lets you send files and the clipboard between this device and another one.',
+                      l.noPairedDevicesExplain,
                       style: TextStyle(color: scheme.onSurfaceVariant),
                     ),
                   ),
@@ -188,7 +190,7 @@ class _DevicesPageState extends State<DevicesPage> {
                   ),
                 ).then((_) => _load()),
                 icon: const BrandIcon(BrandKind.qr),
-                label: const Text('Pair a device'),
+                label: Text(l.pairADevice),
               ),
             ],
           ),
@@ -203,7 +205,7 @@ class _DevicesPageState extends State<DevicesPage> {
                 Text(d.name, style: text.titleLarge),
                 const SizedBox(height: 2),
                 Text(d.addr, style: text.bodySmall),
-                _details(context, [('Fingerprint', _fp(d.fingerprint))]),
+                _details(context, [(l.fingerprint, _fp(d.fingerprint))]),
                 Wrap(
                   spacing: 4,
                   children: [
@@ -212,12 +214,12 @@ class _DevicesPageState extends State<DevicesPage> {
                         onPressed: () =>
                             _do(() => widget.backend.ping(d.fingerprint), ''),
                         icon: const BrandIcon(BrandKind.nearby, size: 20),
-                        label: const Text('Ping'),
+                        label: Text(l.ping),
                       ),
                     TextButton.icon(
                       onPressed: () => _rename(d),
                       icon: const BrandIcon(BrandKind.edit, size: 20),
-                      label: const Text('Rename'),
+                      label: Text(l.rename),
                     ),
                     TextButton.icon(
                       style: TextButton.styleFrom(
@@ -225,7 +227,7 @@ class _DevicesPageState extends State<DevicesPage> {
                       ),
                       onPressed: () => _revoke(d),
                       icon: const BrandIcon(BrandKind.revoke, size: 20),
-                      label: const Text('Revoke'),
+                      label: Text(l.revoke),
                     ),
                   ],
                 ),
@@ -235,7 +237,7 @@ class _DevicesPageState extends State<DevicesPage> {
         ),
     ];
     return Scaffold(
-      appBar: const AdropBar(title: 'Devices'),
+      appBar: AdropBar(title: l.devices),
       body: PageBody(main: thisDevice, side: paired),
     );
   }
@@ -263,7 +265,7 @@ class _RenameDialogState extends State<_RenameDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Rename'),
+    title: Text(context.l10n.rename),
     content: TextField(
       controller: _c,
       autofocus: true,
@@ -272,11 +274,11 @@ class _RenameDialogState extends State<_RenameDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+        child: Text(context.l10n.cancel),
       ),
       FilledButton(
         onPressed: () => Navigator.pop(context, _c.text),
-        child: const Text('Rename'),
+        child: Text(context.l10n.rename),
       ),
     ],
   );

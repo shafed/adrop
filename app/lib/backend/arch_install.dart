@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../l10n/l10n.dart';
 import 'backend.dart';
 
 /// Runs a program to its end (Process.run).
@@ -77,8 +78,9 @@ pacman -U --noconfirm -- "$f"''';
 
   /// Installs the package at [path] whose SHA-256 is [sha256].
   Future<void> install(String path, String sha256) async {
+    final l = systemL10n();
     if (!_hexSHA256.hasMatch(sha256)) {
-      throw BackendException('The daemon gave no SHA-256 for $path.');
+      throw BackendException(l.noSha256(path));
     }
     final ProcessResult r;
     try {
@@ -91,9 +93,7 @@ pacman -U --noconfirm -- "$f"''';
         sha256,
       ]);
     } on ProcessException catch (e) {
-      throw BackendException(
-        'Cannot run pkexec to install the package: ${e.message}',
-      );
+      throw BackendException(l.cannotRunPkexec(e.message));
     }
     final last = lastLine(r);
     switch (r.exitCode) {
@@ -102,21 +102,16 @@ pacman -U --noconfirm -- "$f"''';
       // pkexec: 126 — the password dialog was dismissed, 127 — not
       // authorized (or no polkit agent); anything else is pacman's exit.
       case 65:
-        throw BackendException('Not installed: $last');
+        throw BackendException(l.notInstalled(last));
       case 126:
-        throw BackendException(
-          'The install was cancelled.',
-          code: 'update-cancelled',
-        );
+        throw BackendException(l.updateCancelled, code: 'update-cancelled');
       case 127:
         throw BackendException(
-          'Not authorized to install the update (pkexec): '
-          '${last.isEmpty ? 'no polkit authentication agent?' : last}',
+          l.notAuthorized(last.isEmpty ? l.noPolkitAgent : last),
         );
       default:
         throw BackendException(
-          'pacman -U failed (exit ${r.exitCode}): '
-          '${last.isEmpty ? 'no output' : last}',
+          l.pacmanFailed(r.exitCode, last.isEmpty ? l.noOutput : last),
         );
     }
     remove(path);
@@ -127,15 +122,10 @@ pacman -U --noconfirm -- "$f"''';
     try {
       s = await run('systemctl', ['--user', 'try-restart', 'adrop']);
     } on ProcessException catch (e) {
-      throw BackendException(
-        'The update is installed, but the daemon did not restart: ${e.message}',
-      );
+      throw BackendException(l.daemonNotRestarted(e.message));
     }
     if (s.exitCode != 0) {
-      throw BackendException(
-        'The update is installed, but the daemon did not restart: '
-        '${lastLine(s)}',
-      );
+      throw BackendException(l.daemonNotRestarted(lastLine(s)));
     }
     // try-restart does nothing to a unit that is not running: a daemon
     // started otherwise (adrop daemon) still runs the old version.
@@ -146,19 +136,13 @@ pacman -U --noconfirm -- "$f"''';
       'adrop',
     ]);
     if (a.exitCode != 0) {
-      throw BackendException(
-        'The update is installed, but the adrop service of systemctl --user '
-        'is not running: restart the daemon yourself '
-        '(systemctl --user enable --now adrop).',
-      );
+      throw BackendException(l.serviceNotRunning);
     }
 
     try {
       await start(gui, const []);
     } on ProcessException catch (e) {
-      throw BackendException(
-        'The update is installed; reopen the window ($gui: ${e.message}).',
-      );
+      throw BackendException(l.reopenWindow(gui, e.message));
     }
     quit();
   }

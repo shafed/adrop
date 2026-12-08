@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import '../backend/backend.dart';
 import '../backend/channel_backend.dart';
 import '../backend/models.dart';
+import '../l10n/l10n.dart';
 import 'devices.dart';
 import 'pair.dart';
 import 'paths.dart';
@@ -54,7 +55,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// no second tap. Outside the LAN it waits for a direct channel, seconds.
   bool _sendingText = false;
 
-  /// What that send carries, for the button: "text" or "clipboard".
+  /// What that send carries, for the button: "text" or "clipboard" (a key,
+  /// worded at build time).
   String _sendingWhat = 'text';
 
   /// The route the running send is trying, from its progress lines.
@@ -193,7 +195,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     switch (e.kind) {
       case 'recv-start':
         setState(() {
-          _inTitle = 'Receiving ${e.count} file(s) from ${e.peer}';
+          _inTitle = context.l10n.receivingFiles(e.count, e.peer);
           _inProgress = 0;
         });
       case 'recv-progress':
@@ -218,7 +220,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         });
       case 'recv-error':
         setState(() {
-          _inTitle = 'Receiving from ${e.peer} failed: ${e.err}';
+          _inTitle = context.l10n.receivingFailed(e.peer, e.err);
           _inProgress = null;
         });
       case 'shared':
@@ -237,19 +239,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// Empties the Received list after asking; the files stay on disk.
   Future<void> _clearHistory() async {
+    final l = context.l10n;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Clear the received list?'),
-        content: const Text('Received files stay where they were saved.'),
+        title: Text(l.clearReceivedTitle),
+        content: Text(l.clearReceivedBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(l.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Clear'),
+            child: Text(l.clear),
           ),
         ],
       ),
@@ -259,6 +262,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<void> _answerPairing(PairInfo p) async {
     if (!_answering.add(p.id)) return;
+    final l = context.l10n;
     final ok = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -266,7 +270,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
     try {
       await b.confirmPair(p.id, ok ?? false);
-      _toast(ok == true ? 'Paired with ${p.name}' : 'Pairing declined');
+      _toast(ok == true ? l.pairedWithToast(p.name) : l.pairingDeclined);
     } catch (e) {
       _toast('$e');
     }
@@ -302,6 +306,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final target = _target;
     final batch = _staged;
     if (target == null || batch.isEmpty) return false;
+    final l = context.l10n;
     if (_sending) {
       _sendNext = true;
       return false;
@@ -324,8 +329,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (identical(_staged, batch)) {
         setState(() {
           _outLine = queued.isEmpty
-              ? 'Sent ${batch.length} item(s) to $target'
-              : 'Queued: $queued';
+              ? l.sentItems(batch.length, target)
+              : l.queuedLine(queued);
           _sentStaged = true;
         });
       }
@@ -335,7 +340,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (identical(_staged, batch)) {
         setState(() => _outError = '$e');
       } else {
-        _toast('Sending ${batch.length} item(s) failed: $e');
+        _toast(l.sendingItemsFailed(batch.length, '$e'));
       }
     } finally {
       if (mounted) {
@@ -414,6 +419,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// Ctrl+V: a file path (or file:// URI) on the clipboard is sent at once;
   /// on the PC, any other clipboard content is sent as the clipboard.
   Future<void> _pastePaths() async {
+    final l = context.l10n;
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final paths = <String>[];
     for (var line in (data?.text ?? '').split('\n')) {
@@ -434,7 +440,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (b.canSendOwnClipboard) {
         _sendClipboard();
       } else {
-        _toast('No file path on the clipboard');
+        _toast(l.noPathOnClipboard);
       }
       return;
     }
@@ -458,13 +464,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   String get _sendLabel {
+    final l = context.l10n;
     final text = _text.text.isNotEmpty;
-    if (_hasStaged && text) return 'Send files and text';
-    if (_hasStaged) return 'Send ${_staged.length} item(s)';
-    if (text) return 'Send text';
-    return b.canSendOwnClipboard
-        ? 'Send clipboard'
-        : 'Add files or text to send';
+    if (_hasStaged && text) return l.sendFilesAndText;
+    if (_hasStaged) return l.sendItems(_staged.length);
+    if (text) return l.sendText;
+    return b.canSendOwnClipboard ? l.sendClipboard : l.addFilesOrText;
   }
 
   bool get _canSend =>
@@ -479,14 +484,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<void> _sendTextOrClipboard(String text) async {
     final target = _target;
+    final l = context.l10n;
     if (target == null) {
-      _toast('No device selected');
+      _toast(l.noDeviceSelected);
       return;
     }
     // Empty means "this PC's clipboard" only where the app can read one; on
     // the phone it would wipe the clipboard of the device it goes to.
     if (text.isEmpty && !b.canSendOwnClipboard) {
-      _toast('Type the text to send first');
+      _toast(l.typeTextFirst);
       return;
     }
     if (_sendingText) return;
@@ -519,7 +525,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _pairWith(NearbyDevice n) async {
-    _toast('Pairing with ${n.name}: compare the codes on both screens');
+    _toast(context.l10n.pairingWithCompare(n.name));
     try {
       _toast(await b.pairWith(n.name));
     } catch (e) {
@@ -532,6 +538,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// for it to exit (Process.run) would never end. It is looked for where
   /// the installer puts it, not only on PATH.
   Future<void> _startDaemon() async {
+    final l = context.l10n;
     try {
       if (Platform.isWindows) {
         final exe = daemonExe(
@@ -544,7 +551,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (r.exitCode != 0) _toast('systemctl: ${'${r.stderr}'.trim()}');
       }
     } on ProcessException catch (e) {
-      _toast('Could not start the daemon: ${e.executable}: ${e.message}');
+      _toast(l.cannotStartDaemon(e.executable, e.message));
     }
     await Future.delayed(const Duration(seconds: 1));
     if (!mounted) return;
@@ -669,7 +676,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 const SizedBox(width: 8),
                 if (_isThisPc(_nearby[i]))
                   Text(
-                    'this PC',
+                    context.l10n.thisPc,
                     style: TextStyle(
                       color: s.onSurfaceVariant,
                       fontWeight: FontWeight.w700,
@@ -680,7 +687,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   TextButton.icon(
                     onPressed: () => _pairWith(_nearby[i]),
                     icon: const BrandIcon(BrandKind.pair, size: 20),
-                    label: const Text('Pair'),
+                    label: Text(context.l10n.pair),
                   ),
               ],
             ),
@@ -728,53 +735,59 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final s = Theme.of(context).colorScheme;
     final noTarget = _target == null;
     final canAttach = !noTarget && !_sending;
     final width = MediaQuery.sizeOf(context).width;
-    final wide = width >= 700;
+    final wide =
+        width >= 700 &&
+        _captionsFit([
+          if (_queue.isNotEmpty) l.queue,
+          l.pair,
+          l.devices,
+          l.share,
+          l.settings,
+        ], width < pageMaxWidth(context) ? width : pageMaxWidth(context));
     final twoCols = width >= 900;
     final sendTo = <Widget>[
       if (_daemonDown != null) ...[const SizedBox(height: 12), _daemonCard()],
       if (_inTitle != null) ...[const SizedBox(height: 12), _receiveCard()],
-      const SectionTitle('Send to', tray: true),
+      SectionTitle(l.sendTo, tray: true),
       if (_devicesLoaded && _devices.isEmpty)
-        _empty(
-          'No paired devices yet',
-          'Pair one below or with the QR button above.',
-        ),
+        _empty(l.noPairedDevicesYet, l.pairOneBelow),
       for (final d in _devices) _deviceTile(d),
     ];
     final nearby = <Widget>[
-      if (_nearby.isNotEmpty || _devicesLoaded) _section('Nearby'),
+      if (_nearby.isNotEmpty || _devicesLoaded) _section(l.nearby),
       if (_nearby.isEmpty && _devicesLoaded)
-        _empty('Nothing nearby', 'Devices on this network show up here.'),
+        _empty(l.nothingNearby, l.nearbyShowUpHere),
       if (_nearby.isNotEmpty) _nearbyList(),
     ];
     final attach = <Widget>[
-      _section('Attach'),
+      _section(l.attach),
       Row(
         children: [
-          _attach(BrandKind.files, 'Files', canAttach ? _chooseFiles : null),
+          _attach(BrandKind.files, l.files, canAttach ? _chooseFiles : null),
           if (!desktop) ...[
             const SizedBox(width: 8),
             _attach(
               BrandKind.gallery,
-              'Gallery',
+              l.gallery,
               canAttach ? _choosePhotos : null,
             ),
             const SizedBox(width: 8),
-            _attach(BrandKind.camera, 'Camera', canAttach ? _takePhoto : null),
+            _attach(BrandKind.camera, l.camera, canAttach ? _takePhoto : null),
           ],
           const SizedBox(width: 8),
-          _attach(BrandKind.folder, 'Folder', canAttach ? _chooseFolder : null),
+          _attach(BrandKind.folder, l.folder, canAttach ? _chooseFolder : null),
         ],
       ),
       if (noTarget)
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Text(
-            'Select a device first to attach files.',
+            l.selectDeviceToAttach,
             style: TextStyle(fontSize: 13, color: s.onSurfaceVariant),
           ),
         ),
@@ -790,26 +803,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ],
     ];
     final textField = <Widget>[
-      _section('Clipboard'),
+      _section(l.clipboard),
       TextField(
         controller: _text,
         minLines: twoCols ? 3 : (_text.text.isEmpty ? 1 : 2),
         maxLines: 6,
         decoration: InputDecoration(
           hintText: b.canSendOwnClipboard
-              ? 'Text, or empty for clipboard'
-              : 'Text to send',
+              ? l.textOrEmptyForClipboard
+              : l.textToSend,
         ),
       ),
     ];
     final received = <Widget>[
       if (_history.isNotEmpty) ...[
         SectionTitle(
-          'Received',
+          l.received,
           trailing: TextButton(
             key: const Key('clear-history'),
             onPressed: _clearHistory,
-            child: const Text('Clear'),
+            child: Text(l.clear),
           ),
         ),
         for (final r in _history)
@@ -830,11 +843,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          r.name,
+                          r.path.isEmpty ? l.receivedClipboard : r.name,
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         Text(
-                          'from ${r.peer} · ${TimeOfDay.fromDateTime(r.at).format(context)}',
+                          l.receivedFrom(
+                            r.peer,
+                            TimeOfDay.fromDateTime(r.at).format(context),
+                          ),
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
@@ -888,8 +904,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           if (_queue.isNotEmpty)
             _barAction(
               wide,
-              'Waiting to send',
-              'Queue',
+              l.waitingToSend,
+              l.queue,
               Badge(
                 label: Text('${_queue.length}'),
                 child: const BrandIcon(BrandKind.queue),
@@ -901,8 +917,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ),
           _barAction(
             wide,
-            'Pair a device',
-            'Pair',
+            l.pairADevice,
+            l.pair,
             const BrandIcon(BrandKind.qr),
             () => Navigator.push(
               context,
@@ -911,8 +927,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
           _barAction(
             wide,
-            'Devices',
-            'Devices',
+            l.devices,
+            l.devices,
             const BrandIcon(BrandKind.devices),
             () => Navigator.push(
               context,
@@ -921,8 +937,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
           _barAction(
             wide,
-            'Share adrop',
-            'Share',
+            l.shareAdrop,
+            l.share,
             const BrandIcon(BrandKind.share),
             () => Navigator.push(
               context,
@@ -931,8 +947,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
           _barAction(
             wide,
-            'Settings',
-            'Settings',
+            l.settings,
+            l.settings,
             const BrandIcon(BrandKind.settings),
             () => Navigator.push(
               context,
@@ -971,6 +987,28 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       n.addr.startsWith('localhost') ||
       n.addr.startsWith('[::1]');
 
+  /// Whether the bar's actions fit with their [captions] in a bar [barWidth]
+  /// wide, the logo shrinking to make room. Not always in a window between
+  /// a phone's width and two columns (the Russian captions with the queue
+  /// action): the actions then go as icons, as on a phone.
+  bool _captionsFit(List<String> captions, double barWidth) {
+    final style = Theme.of(context).textButtonTheme.style?.textStyle
+        ?.resolve(const {});
+    // The bar's edges (16 + 8); each action: 4 before it, and the button's
+    // padding, icon and gap around the caption (54).
+    var need = 24.0;
+    for (final c in captions) {
+      final p = TextPainter(
+        text: TextSpan(text: c, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      need += 58 + p.width;
+      p.dispose();
+    }
+    return need <= barWidth;
+  }
+
   /// Header action: icon plus a caption on a wide window, icon with a
   /// tooltip on a narrow one. White on the teal bar.
   Widget _barAction(
@@ -1004,17 +1042,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// arrow. Sending: the same tile with a spinner. Cannot act: a flat dim
   /// slab, no gradient, no shadow, low-contrast text with the reason.
   Widget _sendButton() {
+    final l = context.l10n;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final noTarget = _target == null;
     final busy = _sending || _sendingText;
     final lit = _canSend || busy;
-    // Where a running send is: its file's percentage, else the route it
-    // is trying.
-    final what = _sending
-        ? '${_staged.length} item(s)'
-        : _sendingText
-        ? _sendingWhat
-        : '';
+    final target = _target ?? '';
     final pct = _sending ? _sendPct : null;
     // The second line: the file and its percentage, else the route.
     final detail = !busy
@@ -1027,9 +1060,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ? (_sendStage!.endsWith('…') ? _sendStage! : '$_sendStage…')
         : null;
     final label = noTarget
-        ? 'Select a device first'
+        ? l.selectDeviceFirst
+        : _sending
+        ? l.sendingItems(_staged.length, target)
         : busy
-        ? 'Sending $what to $_target…'
+        ? (_sendingWhat == 'clipboard'
+              ? l.sendingClipboard(target)
+              : l.sendingText(target))
         : _canSend
         ? '$_sendLabel → $_target'
         : _sendLabel;
@@ -1160,13 +1197,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   );
 
   Future<void> _open(String path) async {
+    final l = context.l10n;
     if (b is ChannelBackend) {
       await (b as ChannelBackend).open(path);
     } else {
       try {
         await Process.run(Platform.isWindows ? 'explorer' : 'xdg-open', [path]);
       } on ProcessException catch (e) {
-        _toast('Could not open $path: ${e.message}');
+        _toast(l.cannotOpen(path, e.message));
       }
     }
   }
@@ -1194,7 +1232,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           const SizedBox(width: 8),
           FilledButton(
             onPressed: _startDaemon,
-            child: const Text('Start daemon'),
+            child: Text(context.l10n.startDaemon),
           ),
         ],
       ],
@@ -1225,7 +1263,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
-        if (_staged.length > 5) Text('and ${_staged.length - 5} more'),
+        if (_staged.length > 5) Text(context.l10n.andMore(_staged.length - 5)),
         if (_sending)
           const Padding(
             padding: EdgeInsets.only(top: 10),
@@ -1288,7 +1326,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   foregroundColor: s.onErrorContainer,
                 ),
                 icon: const BrandIcon(BrandKind.refresh, size: 20),
-                label: const Text('Retry'),
+                label: Text(context.l10n.retry),
               ),
             ],
           ),
@@ -1298,7 +1336,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(32, 2, 8, 4),
                 child: Text(
-                  _errOpen ? 'Hide details' : 'Details',
+                  _errOpen ? context.l10n.hideDetails : context.l10n.details,
                   style: TextStyle(
                     color: s.onErrorContainer,
                     fontWeight: FontWeight.w700,
@@ -1381,13 +1419,13 @@ class _DropZoneState extends State<_DropZone>
     );
     List<Widget> label(bool center) => [
       Text(
-        active ? 'Let go to send' : 'Drop files here',
+        active ? context.l10n.letGoToSend : context.l10n.dropFilesHere,
         textAlign: center ? TextAlign.center : null,
         style: Theme.of(context).textTheme.titleMedium,
       ),
       const SizedBox(height: 2),
       Text(
-        'Ctrl+V sends a copied path or the clipboard',
+        context.l10n.ctrlVHint,
         textAlign: center ? TextAlign.center : null,
         style: Theme.of(context).textTheme.bodySmall,
       ),

@@ -12,11 +12,3 @@ const releasePage = 'https://github.com/shafed/adrop/releases/latest';
 /// installs it on another phone straight away.
 const apkAsset = 'adrop-android-arm64.apk';
 const apkLink = '$releasePage/download/$apkAsset';
-
-/// What adrop is, in one line: the Share page's header.
-const aboutText =
-    'adrop sends files and the clipboard between your own devices, '
-    'phone and computer.';
-
-/// What a shared link says before the link itself.
-const shareText = '$aboutText Install it on Android:';

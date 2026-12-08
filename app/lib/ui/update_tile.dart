@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../backend/backend.dart';
 import '../backend/models.dart';
+import '../l10n/l10n.dart';
 
 /// Opens [url] in the browser; false when that did not work.
 Future<bool> openReleasePage(String url) async {
@@ -47,6 +48,7 @@ class _UpdateTileState extends State<UpdateTile> {
   UpdateInfo? get _newer => _info?.newer == true ? _info : null;
 
   Future<void> _run(String status, Future<void> Function() job) async {
+    final l = context.l10n;
     setState(() {
       _busy = true;
       _status = status;
@@ -55,61 +57,69 @@ class _UpdateTileState extends State<UpdateTile> {
     try {
       await job();
     } on BackendException catch (e) {
-      if (mounted) setState(() => _status = _why(e));
+      if (mounted) setState(() => _status = _why(l, e));
     } catch (e) {
-      if (mounted) setState(() => _status = 'Update failed: $e');
+      if (mounted) setState(() => _status = l.updateFailed('$e'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  String _why(BackendException e) => switch (e.code) {
-    'install-permission' => 'Allow adrop to install apps in the settings that opened, then tap again.',
-    'update-cancelled' => 'The install was cancelled.',
-    _ => 'Update failed: ${e.message}',
-  };
+  static String _why(AppLocalizations l, BackendException e) =>
+      switch (e.code) {
+        'install-permission' => l.allowInstallApps,
+        'update-cancelled' => l.updateCancelled,
+        _ => l.updateFailed(e.message),
+      };
 
-  Future<void> _check() => _run('Checking…', () async {
-    final r = await widget.backend.updateCheck();
-    if (!mounted) return;
-    setState(() {
-      _info = r;
-      _status = !r.newer
-          ? 'Up to date (${r.current}).'
-          : 'Version ${r.latest} is out; this is ${r.current}.';
-    });
-  });
-
-  Future<void> _install(UpdateInfo r) =>
-      _run('Downloading ${r.latest}…', () async {
-        await widget.backend.updateInstall();
-        if (mounted) setState(() => _status = 'Installing ${r.latest}…');
+  Future<void> _check() {
+    final l = context.l10n;
+    return _run(l.checking, () async {
+      final r = await widget.backend.updateCheck();
+      if (!mounted) return;
+      setState(() {
+        _info = r;
+        _status = !r.newer
+            ? l.upToDate(r.current)
+            : l.newerIsOut(r.latest, r.current);
       });
+    });
+  }
+
+  Future<void> _install(UpdateInfo r) {
+    final l = context.l10n;
+    return _run(l.downloadingVersion(r.latest), () async {
+      await widget.backend.updateInstall();
+      if (mounted) setState(() => _status = l.installingVersion(r.latest));
+    });
+  }
 
   Future<void> _open(UpdateInfo r) async {
+    final l = context.l10n;
     final ok = await widget.openPage(r.page);
     if (!mounted) return;
     setState(() {
       _url = ok ? null : r.page;
       _status = ok
-          ? 'Version ${r.latest}: download it from the page that opened.'
-          : 'Version ${r.latest}: download it from this page:';
+          ? l.downloadFromOpenedPage(r.latest)
+          : l.downloadFromThisPage(r.latest);
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final r = _newer;
     final String title;
     VoidCallback? tap;
     if (r == null) {
-      title = 'Check for updates';
+      title = l.checkForUpdates;
       tap = _check;
     } else if (r.installable) {
-      title = 'Install ${r.latest}';
+      title = l.installVersion(r.latest);
       tap = () => _install(r);
     } else {
-      title = 'Open the page of ${r.latest}';
+      title = l.openPageOfVersion(r.latest);
       tap = () => _open(r);
     }
     return ListTile(

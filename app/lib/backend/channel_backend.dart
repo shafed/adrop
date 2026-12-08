@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+import '../l10n/l10n.dart';
 import 'backend.dart';
 import 'models.dart';
 
@@ -65,11 +66,11 @@ class ChannelBackend implements Backend {
 
   @override
   Future<String> pairUri(String uri) async =>
-      'paired with ${await _call<String>('pair', uri.trim())}';
+      systemL10n().pairedWithLine(await _call<String>('pair', uri.trim()));
 
   @override
   Future<String> pairWith(String target) async =>
-      'paired with ${await _call<String>('pairWith', target)}';
+      systemL10n().pairedWithLine(await _call<String>('pairWith', target));
 
   @override
   Future<List<PairInfo>> pendingPairs() async =>
@@ -126,7 +127,7 @@ class ChannelBackend implements Backend {
 
   @override
   Future<String> ping(String target) async =>
-      'pong in ${await _call<String>('ping', target)}';
+      systemL10n().pongIn(await _call<String>('ping', target));
 
   @override
   Future<UpdateInfo> updateCheck() async =>
@@ -185,7 +186,7 @@ class _ChannelPairSession implements PairSession {
         }
         _lines.add(uri);
         _sub = _b.events().where((e) => e.kind == 'paired').listen((e) {
-          if (!_lines.isClosed) _lines.add('paired with ${e.peer}');
+          if (!_lines.isClosed) _lines.add(systemL10n().pairedWithLine(e.peer));
         });
       } catch (e) {
         if (!_lines.isClosed) _lines.addError(e);

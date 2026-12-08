@@ -1,5 +1,6 @@
 import 'package:adrop_app/backend/backend.dart';
 import 'package:adrop_app/backend/channel_backend.dart';
+import 'package:adrop_app/l10n/app_localizations.dart';
 import 'package:adrop_app/release.dart';
 import 'package:adrop_app/ui/share.dart';
 import 'package:flutter/material.dart';
@@ -161,7 +162,8 @@ void main() {
       await tap(t, 'share-link');
       final c = calls.last;
       expect(c.method, 'shareLink');
-      expect(c.arguments, '$shareText\n$apkLink');
+      final en = lookupAppLocalizations(const Locale('en'));
+      expect(c.arguments, '${en.shareText}\n$apkLink');
     });
 
     testWidgets('send the app file calls shareApk', (t) async {

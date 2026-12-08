@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../backend/backend.dart';
 import '../backend/models.dart';
+import '../l10n/l10n.dart';
 import 'theme.dart';
 
 /// Sends waiting for a channel to their device, and why.
@@ -30,7 +31,7 @@ class _QueuePageState extends State<QueuePage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: const AdropBar(title: 'Waiting to send'),
+    appBar: AdropBar(title: context.l10n.waitingToSend),
     body: PageBody(
       main: [
         if (_items.isEmpty)
@@ -44,7 +45,7 @@ class _QueuePageState extends State<QueuePage> {
                   stroke: 0.1,
                 ),
                 const SizedBox(width: 10),
-                const Text('Nothing is waiting.'),
+                Text(context.l10n.nothingWaiting),
               ],
             ),
           ),
@@ -59,19 +60,19 @@ class _QueuePageState extends State<QueuePage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${q.what} to ${q.peer}',
+                          context.l10n.queuedTo(q.what, q.peer),
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${q.reason}\nTries: ${q.tries}',
+                          '${q.reason}\n${context.l10n.tries(q.tries)}',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Drop',
+                    tooltip: context.l10n.drop,
                     icon: const BrandIcon(BrandKind.close),
                     onPressed: () async {
                       await widget.backend.unqueue(q.id);
