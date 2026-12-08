@@ -13,7 +13,6 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
-  flutter_markdown_plus: ^1.0.12
   image_picker: ^1.2.4
   intl: any
   mobile_scanner: ^7.4.2

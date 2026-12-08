@@ -163,15 +163,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get clipboard => 'Clipboard';
 
   @override
-  String get preview => 'Preview';
-
-  @override
-  String get edit => 'Edit';
-
-  @override
-  String get nothingToPreview => 'Nothing to preview yet';
-
-  @override
   String get openFullScreen => 'Open full screen';
 
   @override

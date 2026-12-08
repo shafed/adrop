@@ -59,30 +59,4 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('open'), findsOneWidget);
   });
-
-  testWidgets('Preview draws Markdown and Edit goes back to the text', (
-    t,
-  ) async {
-    final c = TextEditingController(text: '# Title\n\n- **bold** item');
-    await open(t, c);
-    await t.tap(find.byKey(const Key('markdown-preview')));
-    await t.pumpAndSettle();
-    expect(find.byType(TextField), findsNothing);
-    expect(find.byKey(const Key('markdown-body')), findsOneWidget);
-    // Drawn: no "#" or "**" left in what is shown.
-    expect(find.textContaining('Title', findRichText: true), findsWidgets);
-    expect(find.textContaining('**', findRichText: true), findsNothing);
-    expect(find.textContaining('# ', findRichText: true), findsNothing);
-    await t.tap(find.byKey(const Key('markdown-preview')));
-    await t.pumpAndSettle();
-    expect(find.byType(TextField), findsOneWidget);
-    expect(c.text, '# Title\n\n- **bold** item');
-  });
-
-  testWidgets('Preview of empty text says there is nothing yet', (t) async {
-    await open(t, TextEditingController());
-    await t.tap(find.byKey(const Key('markdown-preview')));
-    await t.pumpAndSettle();
-    expect(find.text('Nothing to preview yet'), findsOneWidget);
-  });
 }
