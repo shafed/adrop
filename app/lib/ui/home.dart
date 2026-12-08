@@ -232,6 +232,28 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
+  /// Empties the Received list after asking; the files stay on disk.
+  Future<void> _clearHistory() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clear the received list?'),
+        content: const Text('Received files stay where they were saved.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) setState(_history.clear);
+  }
+
   Future<void> _answerPairing(PairInfo p) async {
     if (!_answering.add(p.id)) return;
     final ok = await showDialog<bool>(
@@ -779,7 +801,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     ];
     final received = <Widget>[
       if (_history.isNotEmpty) ...[
-        _section('Received'),
+        SectionTitle(
+          'Received',
+          trailing: TextButton(
+            key: const Key('clear-history'),
+            onPressed: _clearHistory,
+            child: const Text('Clear'),
+          ),
+        ),
         for (final r in _history)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),

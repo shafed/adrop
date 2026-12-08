@@ -649,9 +649,12 @@ class CodeSnippet extends StatelessWidget {
 /// The section heading: plain bold text. Only the one that names the target
 /// ([tray]) carries the icon's tray-and-arrow motif.
 class SectionTitle extends StatelessWidget {
-  const SectionTitle(this.text, {super.key, this.tray = false});
+  const SectionTitle(this.text, {super.key, this.tray = false, this.trailing});
   final String text;
   final bool tray;
+
+  /// An action at the right end of the title row.
+  final Widget? trailing;
   @override
   Widget build(BuildContext context) {
     final s = Theme.of(context).colorScheme;
@@ -671,6 +674,7 @@ class SectionTitle extends StatelessWidget {
               fontWeight: FontWeight.w800,
             ),
           ),
+          if (trailing != null) ...[const Spacer(), trailing!],
         ],
       ),
     );
