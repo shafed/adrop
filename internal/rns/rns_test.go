@@ -274,7 +274,13 @@ func TestFreshNodeFindsAPathByAsking(t *testing.T) {
 	hub := startHub(t)
 	var b *Node
 	a := openNode(t, hub, func(pub []byte) bool { return bytes.Equal(pub, b.PublicKey()) })
-	waitStamped(t, a) // announced, stamped, once: the hub knows a path
+	waitStamped(t, a)
+	// Announced, stamped, once: the hub knows a path. Open's own announce may
+	// have gone before the hub connection was up — with a kept stamp it goes
+	// at once — so a announces here, after openNode saw the hub connected.
+	if err := a.Announce(); err != nil {
+		t.Fatal(err)
+	}
 	// The hub repeats an announce once, some seconds later; b must not
 	// catch that repeat.
 	time.Sleep(15 * time.Second)
