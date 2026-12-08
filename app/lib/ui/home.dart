@@ -288,18 +288,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     setState(() {
       _sending = true;
       _outError = null;
-      _outLine = l.connectingTo(target);
+      // The button shows where the send is; the line under the files keeps
+      // only its result.
+      _outLine = '';
       _clearSendLine();
     });
     var ok = false;
     try {
       final queued = await b.sendFiles(target, batch, (line) {
-        if (mounted) {
-          setState(() {
-            _outLine = line;
-            _onSendLine(line);
-          });
-        }
+        if (mounted) setState(() => _onSendLine(line));
       });
       ok = true;
       if (!mounted) return ok;

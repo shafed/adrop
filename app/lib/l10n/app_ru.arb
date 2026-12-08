@@ -18,7 +18,6 @@
   "receivingFailed": "Не удалось принять от {peer}: {error}",
   "pairedWithToast": "Сопряжено с {name}",
   "pairingDeclined": "Сопряжение отклонено",
-  "connectingTo": "Подключение к {target}…",
   "sentItems": "{count, plural, one{Отправлен {count} элемент} few{Отправлено {count} элемента} many{Отправлено {count} элементов} other{Отправлено {count} элемента}} на {target}",
   "queuedLine": "В очереди: {what}",
   "sendingItemsFailed": "{count, plural, one{Не удалось отправить {count} элемент} few{Не удалось отправить {count} элемента} many{Не удалось отправить {count} элементов} other{Не удалось отправить {count} элемента}}: {error}",

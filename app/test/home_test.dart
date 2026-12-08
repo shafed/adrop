@@ -238,6 +238,39 @@ void main() {
     await unmount(t);
   });
 
+  testWidgets('a file send shows its progress once, on the button', (t) async {
+    final b = HomeFake();
+    await pump(t, b);
+    await paste(t, file('a.txt'));
+    expect(find.textContaining('Connecting'), findsNothing);
+    b.sendProgress[0]('trying a direct channel');
+    await t.pump();
+    expect(find.textContaining('trying a direct channel'), findsOneWidget);
+    b.sendProgress[0]('a.txt: 45%');
+    await t.pump();
+    expect(find.textContaining('45%'), findsOneWidget);
+    b.sendDone[0].complete('');
+    await t.pump();
+    await t.pump();
+    expect(find.text('Sent 1 item(s) to pc'), findsOneWidget);
+    expect(find.textContaining('45%'), findsNothing);
+    await unmount(t);
+  });
+
+  testWidgets('a queued file send says so under the files', (t) async {
+    final b = HomeFake();
+    await pump(t, b);
+    await paste(t, file('a.txt'));
+    b.sendProgress[0]('a.txt: 10%');
+    await t.pump();
+    b.sendDone[0].complete('pc is offline; will retry');
+    await t.pump();
+    await t.pump();
+    expect(find.text('Queued: pc is offline; will retry'), findsOneWidget);
+    expect(find.textContaining('10%'), findsNothing);
+    await unmount(t);
+  });
+
   testWidgets('several files show which one and the whole send', (t) async {
     final b = HomeFake();
     await pump(t, b);

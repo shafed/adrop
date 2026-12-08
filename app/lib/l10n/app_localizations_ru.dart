@@ -78,11 +78,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get pairingDeclined => 'Сопряжение отклонено';
 
   @override
-  String connectingTo(String target) {
-    return 'Подключение к $target…';
-  }
-
-  @override
   String sentItems(int count, String target) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

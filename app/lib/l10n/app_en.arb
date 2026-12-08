@@ -69,14 +69,6 @@
     }
   },
   "pairingDeclined": "Pairing declined",
-  "connectingTo": "Connecting to {target}…",
-  "@connectingTo": {
-    "placeholders": {
-      "target": {
-        "type": "String"
-      }
-    }
-  },
   "sentItems": "Sent {count} item(s) to {target}",
   "@sentItems": {
     "description": "An item is a file or a folder.",

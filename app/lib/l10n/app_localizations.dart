@@ -206,12 +206,6 @@ abstract class AppLocalizations {
   /// **'Pairing declined'**
   String get pairingDeclined;
 
-  /// No description provided for @connectingTo.
-  ///
-  /// In en, this message translates to:
-  /// **'Connecting to {target}…'**
-  String connectingTo(String target);
-
   /// An item is a file or a folder.
   ///
   /// In en, this message translates to:

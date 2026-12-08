@@ -70,11 +70,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pairingDeclined => 'Pairing declined';
 
   @override
-  String connectingTo(String target) {
-    return 'Connecting to $target…';
-  }
-
-  @override
   String sentItems(int count, String target) {
     return 'Sent $count item(s) to $target';
   }
