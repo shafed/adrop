@@ -40,16 +40,17 @@ func runDaemon(args []string) (err error) {
 		}
 	}
 	d, err := daemon.New(daemon.Options{
-		Store:       store,
-		Name:        os.Getenv("ADROP_NAME"),
-		Port:        port,
-		AdvertiseIP: os.Getenv("ADROP_ADVERTISE_IP"),
-		DownloadDir: os.Getenv("ADROP_DOWNLOAD_DIR"),
-		RelayAddr:   os.Getenv("ADROP_RELAY"),
-		Logger:      logger,
-		TapPair:     os.Getenv("ADROP_TAP_PAIR") == "1",
-		Reticulum:   os.Getenv("ADROP_RNS") == "1",
-		RNSHubs:     splitList(os.Getenv("ADROP_RNS_HUBS")),
+		Store:            store,
+		Name:             os.Getenv("ADROP_NAME"),
+		Port:             port,
+		AdvertiseIP:      os.Getenv("ADROP_ADVERTISE_IP"),
+		DownloadDir:      os.Getenv("ADROP_DOWNLOAD_DIR"),
+		RelayAddr:        os.Getenv("ADROP_RELAY"),
+		Logger:           logger,
+		TapPair:          os.Getenv("ADROP_TAP_PAIR") == "1",
+		Reticulum:        os.Getenv("ADROP_RNS") == "1",
+		RNSHubs:          splitList(os.Getenv("ADROP_RNS_HUBS")),
+		QueueUnreachable: true,
 	})
 	if err != nil {
 		return err

@@ -113,8 +113,9 @@ class AdropEvent {
     this.bytesDone,
     this.total,
     this.err,
-    this.pair,
-  );
+    this.pair, [
+    this.transferId = '',
+  ]);
   factory AdropEvent.fromJson(Map<String, dynamic> j) => AdropEvent(
     j['kind'] ?? '',
     j['peer'] ?? '',
@@ -126,6 +127,7 @@ class AdropEvent {
     j['total'] ?? 0,
     j['err'] ?? '',
     j['pair'] == null ? null : PairInfo.fromJson(j['pair']),
+    j['transfer_id'] ?? '',
   );
   final String kind;
   final String peer;
@@ -137,6 +139,7 @@ class AdropEvent {
   final int total;
   final String err;
   final PairInfo? pair;
+  final String transferId;
 }
 
 List<T> listOf<T>(dynamic raw, T Function(Map<String, dynamic>) f) =>

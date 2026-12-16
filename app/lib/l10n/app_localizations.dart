@@ -98,6 +98,18 @@ abstract class AppLocalizations {
     Locale('ru'),
   ];
 
+  /// No description provided for @cancelFileSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel sending'**
+  String get cancelFileSend;
+
+  /// No description provided for @fileSendCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending cancelled'**
+  String get fileSendCancelled;
+
   /// No description provided for @cancel.
   ///
   /// In en, this message translates to:

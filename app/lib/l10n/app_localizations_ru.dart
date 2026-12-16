@@ -10,6 +10,12 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String get cancelFileSend => 'Отменить отправку';
+
+  @override
+  String get fileSendCancelled => 'Отправка отменена';
+
+  @override
   String get cancel => 'Отмена';
 
   @override

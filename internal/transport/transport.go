@@ -152,12 +152,17 @@ var dialLimit = 30 * time.Second
 // DialTimeout is Dial giving up after timeout, TCP connect and TLS handshake
 // together (0: dialLimit).
 func DialTimeout(addr string, cert tls.Certificate, verify PeerVerifier, timeout time.Duration) (*tls.Conn, string, error) {
+	return DialContext(context.Background(), addr, cert, verify, timeout)
+}
+
+// DialContext also stops an in-flight TCP or TLS handshake on cancellation.
+func DialContext(ctx context.Context, addr string, cert tls.Certificate, verify PeerVerifier, timeout time.Duration) (*tls.Conn, string, error) {
 	if timeout <= 0 {
 		timeout = dialLimit
 	}
 	cfg := pinnedTLSConfig(cert, verify, false, false)
 	raw, err := dialTLS(func(control dialControl) (net.Conn, error) {
-		return tls.DialWithDialer(&net.Dialer{Timeout: timeout, Control: control}, "tcp", addr, cfg)
+		return (&tls.Dialer{NetDialer: &net.Dialer{Timeout: timeout, Control: control}, Config: cfg}).DialContext(ctx, "tcp", addr)
 	})
 	if err != nil {
 		return nil, "", err

@@ -1,5 +1,7 @@
 {
   "@@locale": "ru",
+  "cancelFileSend": "Отменить отправку",
+  "fileSendCancelled": "Отправка отменена",
   "cancel": "Отмена",
   "close": "Закрыть",
   "details": "Подробности",

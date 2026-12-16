@@ -10,6 +10,12 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get cancelFileSend => 'Cancel sending';
+
+  @override
+  String get fileSendCancelled => 'Sending cancelled';
+
+  @override
   String get cancel => 'Cancel';
 
   @override

@@ -122,7 +122,7 @@ func (d *Daemon) dialPeer(ctx context.Context, target string, folders ...bool) (
 		if dev.FcmToken != "" && d.relayAddr != "" {
 			d.logger.Printf("dial %s failed (%v); sending FCM wake via relay", dev.Name, err)
 			stage(ctx, "waking "+dev.Name)
-			if wakeErr := d.wakeViRelay(dev); wakeErr != nil {
+			if wakeErr := d.wakeViRelay(ctx, dev); wakeErr != nil {
 				d.logger.Printf("FCM wake failed: %v", wakeErr)
 				wake = fmt.Sprintf("The wake relay at %s could not be reached: %v.", d.relayAddr, wakeErr)
 			} else {
@@ -148,7 +148,7 @@ func (d *Daemon) dialPeer(ctx context.Context, target string, folders ...bool) (
 						dev = cur
 					}
 					var tconn *tls.Conn
-					tconn, fp, err = transport.Dial(dev.Addr, d.store.Certificate(), d)
+					tconn, fp, err = transport.DialContext(ctx, dev.Addr, d.store.Certificate(), d, 0)
 					if err == nil {
 						conn = tconn
 						d.logger.Printf("phone %s woke up; connected at %s", dev.Name, dev.Addr)
@@ -171,6 +171,9 @@ func (d *Daemon) dialPeer(ctx context.Context, target string, folders ...bool) (
 		conn.Close()
 		return nil, dev, fmt.Errorf("peer fingerprint mismatch for %s", dev.Name)
 	}
+	// Bound the Hello exchange as well as the dial when a send is cancelled.
+	stop := stopConnOnCancel(ctx, conn)
+	defer stop()
 	// Hello exchange.
 	if err := proto.WriteControl(conn, proto.Header{
 		Type:        proto.TypeHello,
@@ -201,7 +204,7 @@ func (d *Daemon) dialPeer(ctx context.Context, target string, folders ...bool) (
 // over mDNS and retries while it keeps changing. failed, when set, is closed
 // as soon as the first dial fails.
 func (d *Daemon) dialLAN(ctx context.Context, target string, dev config.Device, timeout time.Duration, failed chan<- struct{}) (*tls.Conn, config.Device, string, bool, error) {
-	conn, fp, err := transport.DialTimeout(dev.Addr, d.store.Certificate(), d, timeout)
+	conn, fp, err := transport.DialContext(ctx, dev.Addr, d.store.Certificate(), d, timeout)
 	if err == nil {
 		return conn, dev, fp, false, nil
 	}
@@ -219,7 +222,7 @@ func (d *Daemon) dialLAN(ctx context.Context, target string, dev config.Device, 
 		if cur, ok := d.store.Lookup(target); ok && cur.Addr != dev.Addr {
 			dev = cur
 			d.logger.Printf("retrying %s at addr %s", dev.Name, dev.Addr)
-			conn, fp, err = transport.DialTimeout(dev.Addr, d.store.Certificate(), d, timeout)
+			conn, fp, err = transport.DialContext(ctx, dev.Addr, d.store.Certificate(), d, timeout)
 			if err == nil {
 				return conn, dev, fp, seen, nil
 			}
@@ -323,7 +326,7 @@ func (d *Daemon) raceLANDirect(ctx context.Context, target string, dev config.De
 
 // wakeViRelay POSTs a wake request to the configured relay server, which
 // forwards an FCM push to the target device's registration token.
-func (d *Daemon) wakeViRelay(dev config.Device) error {
+func (d *Daemon) wakeViRelay(ctx context.Context, dev config.Device) error {
 	type wakeRequest struct {
 		Fingerprint string `json:"fingerprint"`
 		Sender      string `json:"sender"`
@@ -334,7 +337,7 @@ func (d *Daemon) wakeViRelay(dev config.Device) error {
 		Sender:      d.name,
 		FCMToken:    dev.FcmToken,
 	})
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.relayAddr+"/wake", bytes.NewReader(body))
 	if err != nil {
@@ -353,10 +356,15 @@ func (d *Daemon) wakeViRelay(dev config.Device) error {
 	return nil
 }
 
+// Interrupt network reads and writes that would otherwise outlive the sender.
+func stopConnOnCancel(ctx context.Context, conn net.Conn) func() bool {
+	return context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
+}
+
 // SendFiles transfers files to target as a single session. Each file's
 // SHA-256 is computed and sent in the manifest for receiver verification.
 func (d *Daemon) SendFiles(ctx context.Context, target string, paths []string, progress progressFn) error {
-	manifest, fsPaths, err := buildManifest(paths)
+	manifest, fsPaths, err := buildManifestContext(ctx, paths)
 	if err != nil {
 		return err
 	}
@@ -369,6 +377,7 @@ func (d *Daemon) SendFiles(ctx context.Context, target string, paths []string, p
 		return err
 	}
 	defer conn.Close()
+	defer stopConnOnCancel(ctx, conn)()
 
 	if err := proto.WriteControl(conn, proto.Header{
 		Type:   proto.TypeSessionStart,
@@ -537,6 +546,7 @@ func (d *Daemon) SendClipboard(ctx context.Context, target string, data []byte, 
 		return err
 	}
 	defer conn.Close()
+	defer stopConnOnCancel(ctx, conn)()
 
 	if err := proto.WriteControl(conn, proto.Header{Type: proto.TypeSessionStart, Kind: proto.KindClipboard}); err != nil {
 		return err
@@ -565,13 +575,16 @@ func (d *Daemon) SendClipboard(ctx context.Context, target string, data []byte, 
 // the directory's parent so the receiver can reconstruct the tree.
 // Returns (manifest, fsPaths, error) where fsPaths[i] is the actual file path
 // on disk for manifest[i].
-func buildManifest(paths []string) ([]proto.FileMeta, []string, error) {
+func buildManifestContext(ctx context.Context, paths []string) ([]proto.FileMeta, []string, error) {
 	if len(paths) == 0 {
 		return nil, nil, fmt.Errorf("no files to send")
 	}
 	var metas []proto.FileMeta
 	var fsPaths []string
 	for _, p := range paths {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
 		p, err := filepath.Abs(p)
 		if err != nil {
 			return nil, nil, err
@@ -584,7 +597,7 @@ func buildManifest(paths []string) ([]proto.FileMeta, []string, error) {
 			if !info.Mode().IsRegular() {
 				return nil, nil, fmt.Errorf("not a regular file: %s", p)
 			}
-			sum, err := hashFile(p)
+			sum, err := hashFile(ctx, p)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -601,6 +614,9 @@ func buildManifest(paths []string) ([]proto.FileMeta, []string, error) {
 		// get rel paths starting with the directory name itself.
 		parentDir := filepath.Dir(p)
 		walkErr := filepath.WalkDir(p, func(entry string, d fs.DirEntry, err error) error {
+			if cancelErr := ctx.Err(); cancelErr != nil {
+				return cancelErr
+			}
 			if err != nil {
 				return err
 			}
@@ -624,7 +640,7 @@ func buildManifest(paths []string) ([]proto.FileMeta, []string, error) {
 			if !fi.Mode().IsRegular() {
 				return fmt.Errorf("not a regular file: %s", entry)
 			}
-			sum, err := hashFile(entry)
+			sum, err := hashFile(ctx, entry)
 			if err != nil {
 				return err
 			}
@@ -647,17 +663,29 @@ func buildManifest(paths []string) ([]proto.FileMeta, []string, error) {
 	return metas, fsPaths, nil
 }
 
-func hashFile(path string) (string, error) {
+func hashFile(ctx context.Context, path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
 	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
+	if _, err := io.Copy(h, contextReader{ctx, f}); err != nil {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+type contextReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (r contextReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.r.Read(p)
 }
 
 // bytesReader avoids importing bytes in multiple files.

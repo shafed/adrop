@@ -240,9 +240,8 @@ func (d *Daemon) runPeerListener(ctx context.Context) error {
 func (d *Daemon) Serve(ctx context.Context) error {
 	if d.rnsEnabled {
 		d.startRNS(ctx)
-	} else if d.queueAll {
-		go d.runQueue(ctx)
 	}
+	d.startQueue(ctx)
 	return d.runPeerListener(ctx)
 }
 
@@ -278,6 +277,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	if d.rnsEnabled {
 		d.startRNS(ctx)
 	}
+	d.startQueue(ctx)
 
 	var wg sync.WaitGroup
 	wg.Add(2)
@@ -338,6 +338,7 @@ func (d *Daemon) startMDNS(ctx context.Context) {
 			if d.store.UpdateAddr(fp, addr) {
 				d.logger.Printf("mDNS: updated addr for %s to %s", peerName, addr)
 			}
+			d.kickQueue()
 		}, func(name string) {
 			d.nearbyMu.Lock()
 			delete(d.nearby, name)
