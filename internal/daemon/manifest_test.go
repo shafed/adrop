@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"sort"
@@ -35,7 +36,7 @@ func TestBuildManifest_Directory(t *testing.T) {
 	}
 
 	// Pass the root directory to buildManifest.
-	metas, fsPaths, err := buildManifest([]string{root})
+	metas, fsPaths, err := buildManifestContext(context.Background(), []string{root})
 	if err != nil {
 		t.Fatalf("buildManifest: %v", err)
 	}
@@ -94,7 +95,7 @@ func TestBuildManifest_FlatFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	metas, fsPaths, err := buildManifest([]string{p})
+	metas, fsPaths, err := buildManifestContext(context.Background(), []string{p})
 	if err != nil {
 		t.Fatalf("buildManifest: %v", err)
 	}
@@ -113,7 +114,7 @@ func TestBuildManifest_FlatFiles(t *testing.T) {
 }
 
 func TestBuildManifest_Empty(t *testing.T) {
-	_, _, err := buildManifest([]string{})
+	_, _, err := buildManifestContext(context.Background(), []string{})
 	if err == nil {
 		t.Error("expected error for empty paths, got nil")
 	}

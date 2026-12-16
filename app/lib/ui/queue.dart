@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../backend/backend.dart';
@@ -17,16 +19,46 @@ class QueuePage extends StatefulWidget {
 
 class _QueuePageState extends State<QueuePage> {
   List<QueueItem> _items = [];
+  final _cancelling = <String>{};
+  StreamSubscription<AdropEvent>? _events;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _events = widget.backend.events().listen((event) {
+      if (event.kind.startsWith('queue-')) _load();
+    }, onError: (Object _) {});
+  }
+
+  @override
+  void dispose() {
+    _events?.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
-    final q = await widget.backend.queue();
-    if (mounted) setState(() => _items = q);
+    try {
+      final q = await widget.backend.queue();
+      if (mounted) setState(() => _items = q);
+    } catch (_) {
+      // Keep the last known list if the daemon is reconnecting.
+    }
+  }
+
+  Future<void> _cancel(QueueItem item) async {
+    setState(() => _cancelling.add(item.id));
+    try {
+      await widget.backend.unqueue(item.id);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+      }
+    } finally {
+      if (mounted) setState(() => _cancelling.remove(item.id));
+      await _load();
+    }
   }
 
   @override
@@ -72,12 +104,11 @@ class _QueuePageState extends State<QueuePage> {
                     ),
                   ),
                   IconButton(
-                    tooltip: context.l10n.drop,
+                    tooltip: context.l10n.cancelFileSend,
                     icon: const BrandIcon(BrandKind.close),
-                    onPressed: () async {
-                      await widget.backend.unqueue(q.id);
-                      _load();
-                    },
+                    onPressed: _cancelling.contains(q.id)
+                        ? null
+                        : () => _cancel(q),
                   ),
                 ],
               ),

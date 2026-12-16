@@ -27,7 +27,7 @@ const (
 	CmdPairConfirm Command = "pair-confirm" // answer a tap pairing; waits for its outcome
 	CmdPing        Command = "ping"         // signed ping to a paired device over Reticulum
 	CmdQueue       Command = "queue"        // sends waiting for a channel
-	CmdUnqueue     Command = "unqueue"      // drop a waiting send (ID)
+	CmdUnqueue     Command = "unqueue"      // cancel an active or queued send (ID)
 
 	// Updates, only when the user asks (internal/update). The client, not
 	// the daemon, starts the downloaded installer.
@@ -38,16 +38,17 @@ const (
 // Event is a daemon->GUI push on a CmdSubscribe stream. Each Response on that
 // stream carries exactly one Event in Response.Event.
 type Event struct {
-	Kind      string    `json:"kind"`  // "recv-start" | "recv-progress" | "recv-file-done" | "recv-done" | "recv-error" | "pair-request" | "pair-done" | "pair-error"
-	Peer      string    `json:"peer"`  // sending peer's name
-	File      string    `json:"file"`  // basename of the current file (if any)
-	Index     int       `json:"index"` // 0-based file index within the session
-	Count     int       `json:"count"` // total files in the session (if known)
-	BytesDone int64     `json:"bytes_done"`
-	Total     int64     `json:"total"` // total bytes for the current file (if known)
-	Err       string    `json:"err,omitempty"`
-	Pair      *PairInfo `json:"pair,omitempty"` // pair-* events
-	Path      string    `json:"path,omitempty"` // recv-file-done: where the file landed
+	TransferID string    `json:"transfer_id,omitempty"`
+	Kind       string    `json:"kind"`  // "recv-start" | "recv-progress" | "recv-file-done" | "recv-done" | "recv-error" | "pair-request" | "pair-done" | "pair-error"
+	Peer       string    `json:"peer"`  // sending peer's name
+	File       string    `json:"file"`  // basename of the current file (if any)
+	Index      int       `json:"index"` // 0-based file index within the session
+	Count      int       `json:"count"` // total files in the session (if known)
+	BytesDone  int64     `json:"bytes_done"`
+	Total      int64     `json:"total"` // total bytes for the current file (if known)
+	Err        string    `json:"err,omitempty"`
+	Pair       *PairInfo `json:"pair,omitempty"` // pair-* events
+	Path       string    `json:"path,omitempty"` // recv-file-done: where the file landed
 }
 
 // Request is a single CLI->daemon command.
@@ -74,13 +75,14 @@ type Request struct {
 	// clipboard via wl-paste --type image/png instead of plain text.
 	MIME string `json:"mime,omitempty"`
 
-	// PairConfirm: which tap pairing (PairInfo.ID) and the user's answer.
+	// PairConfirm: pairing ID. SendFiles and Unqueue: transfer ID.
 	ID string `json:"id,omitempty"`
 	OK bool   `json:"ok,omitempty"`
 }
 
 // Response is one daemon->CLI message. Multiple may stream for one Request.
 type Response struct {
+	Code string `json:"code,omitempty"` // optional machine-readable error code
 	// Progress / log line for the user (printed as-is).
 	Line string `json:"line,omitempty"`
 

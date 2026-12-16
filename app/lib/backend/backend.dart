@@ -70,6 +70,19 @@ abstract class Backend {
   bool get canSendOwnClipboard;
 }
 
+/// The sending backends can cancel a particular file transfer without
+/// interrupting other requests or waiting for the queue's next retry.
+abstract interface class CancellableFiles {
+  Future<String> sendCancellableFiles(
+    String id,
+    String target,
+    List<String> paths,
+    void Function(String) progress,
+  );
+
+  Future<void> cancelFileSend(String id);
+}
+
 abstract class PairSession {
   Stream<String> get lines;
   void close();

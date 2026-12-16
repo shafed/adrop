@@ -44,6 +44,7 @@ type Node struct {
 	store  *config.Store
 	d      *daemon.Daemon
 	p      Platform
+	ctx    context.Context
 	cancel context.CancelFunc
 
 	pairMu    sync.Mutex
@@ -96,7 +97,7 @@ func Start(opt *Options, p Platform) (*Node, error) {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	n := &Node{store: store, d: d, p: p, cancel: cancel}
+	n := &Node{store: store, d: d, p: p, ctx: ctx, cancel: cancel}
 	events, unsub := d.Subscribe()
 	go func() {
 		defer unsub()
@@ -262,14 +263,19 @@ func (n *Node) ConfirmPair(id string, ok bool) error {
 // paths) as one session. Progress arrives as "send-progress" events. A
 // non-empty result means the send is queued, and says why.
 func (n *Node) SendFiles(target, pathsJSON string) (string, error) {
+	return n.SendFilesWithID("", target, pathsJSON)
+}
+
+// SendFilesWithID lets the app cancel this send via Unqueue, even before it waits.
+func (n *Node) SendFilesWithID(id, target, pathsJSON string) (string, error) {
 	var paths []string
 	if err := json.Unmarshal([]byte(pathsJSON), &paths); err != nil {
 		return "", fmt.Errorf("core: paths: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Hour)
+	ctx, cancel := context.WithTimeout(n.ctx, 6*time.Hour)
 	defer cancel()
-	return n.d.SendFilesOrQueue(ctx, target, paths, func(line string) {
-		n.emit(ipc.Event{Kind: "send-progress", Peer: target, File: line})
+	return n.d.SendFilesOrQueueID(ctx, id, target, paths, func(line string) {
+		n.emit(ipc.Event{Kind: "send-progress", Peer: target, File: line, TransferID: id})
 	})
 }
 
@@ -287,7 +293,10 @@ func (n *Node) SendText(target, text string) (string, error) {
 // Queue is the sends waiting for a channel, as JSON ([]ipc.QueueItem).
 func (n *Node) Queue() string { return asJSON(n.d.Queue()) }
 
-// Unqueue drops a waiting send.
+// NetworkChanged retries queued sends on the Android network callback.
+func (n *Node) NetworkChanged() { n.d.NetworkChanged() }
+
+// Unqueue cancels an active or queued send.
 func (n *Node) Unqueue(id string) error { return n.d.Unqueue(id) }
 
 // Ping sends a signed ping over Reticulum and reports the round trip.

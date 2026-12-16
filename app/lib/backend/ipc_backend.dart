@@ -10,7 +10,7 @@ import 'models.dart';
 
 /// The daemon's IPC (internal/ipc): newline-delimited JSON over the Unix
 /// socket; a request, then responses until one has "done".
-class IpcBackend implements Backend {
+class IpcBackend implements Backend, CancellableFiles {
   /// [socket] overrides the daemon's socket path, [launchInstaller] what is
   /// done with a downloaded installer, [updateDir] where it must lie and
   /// [windows] which kind of paths these are (tests).
@@ -127,7 +127,9 @@ class IpcBackend implements Backend {
               .transform(utf8.decoder)
               .transform(const LineSplitter())) {
         final r = jsonDecode(line) as Map<String, dynamic>;
-        if ((r['err'] ?? '') != '') throw BackendException(r['err']);
+        if ((r['err'] ?? '') != '') {
+          throw BackendException(r['err'], code: r['code'] ?? '');
+        }
         yield r;
         if (r['done'] == true) break;
       }
@@ -204,10 +206,22 @@ class IpcBackend implements Backend {
     String target,
     List<String> paths,
     void Function(String) progress,
+  ) => sendCancellableFiles('', target, paths, progress);
+
+  @override
+  Future<void> cancelFileSend(String id) => unqueue(id);
+
+  @override
+  Future<String> sendCancellableFiles(
+    String id,
+    String target,
+    List<String> paths,
+    void Function(String) progress,
   ) async {
     String result = '';
     await for (final r in _stream({
       'cmd': 'send-files',
+      'id': id,
       'target': target,
       'files': paths,
     })) {

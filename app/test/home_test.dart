@@ -83,6 +83,30 @@ class HomeFake implements Backend {
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
+class CancellableHomeFake extends HomeFake implements CancellableFiles {
+  final ids = <String>[];
+  final cancelled = <String>[];
+
+  @override
+  Future<String> sendCancellableFiles(
+    String id,
+    String target,
+    List<String> paths,
+    void Function(String) progress,
+  ) {
+    ids.add(id);
+    return sendFiles(target, paths, progress);
+  }
+
+  @override
+  Future<void> cancelFileSend(String id) async {
+    cancelled.add(id);
+    sendDone[ids.indexOf(id)].completeError(
+      BackendException('file send cancelled', code: 'send-cancelled'),
+    );
+  }
+}
+
 AdropEvent pairRequest() => AdropEvent.fromJson({
   'kind': 'pair-request',
   'pair': {
@@ -157,6 +181,28 @@ void main() {
     expect(find.text('Sent 1 item(s) to pc'), findsOneWidget);
     await unmount(t);
   });
+
+  testWidgets(
+    'cancel stops the active file transfer and keeps the file staged',
+    (t) async {
+      final b = CancellableHomeFake();
+      await pump(t, b);
+      final a = file('cancel.txt');
+      await paste(t, a);
+      expect(b.ids.single, matches(RegExp(r'^[0-9a-f]{32}$')));
+      expect(find.text('Cancel sending'), findsNothing);
+      b.sendProgress.single('preparing files');
+      await t.pump();
+      await t.ensureVisible(find.text('Cancel sending'));
+      await t.tap(find.text('Cancel sending'));
+      await t.pump();
+      expect(b.cancelled, b.ids);
+      expect(find.text('Sending cancelled'), findsOneWidget);
+      expect(find.text('cancel.txt'), findsOneWidget);
+      expect(find.text('Cancel sending'), findsNothing);
+      await unmount(t);
+    },
+  );
 
   testWidgets('a failed file send keeps the typed text', (t) async {
     final b = HomeFake();

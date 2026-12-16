@@ -1,5 +1,7 @@
 {
   "@@locale": "en",
+  "cancelFileSend": "Cancel sending",
+  "fileSendCancelled": "Sending cancelled",
   "cancel": "Cancel",
   "close": "Close",
   "details": "Details",

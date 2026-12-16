@@ -11,6 +11,11 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
@@ -56,6 +61,23 @@ class AdropService : Service(), Platform {
     private var discovery: NsdManager.DiscoveryListener? = null
     private val resolving = Executors.newSingleThreadExecutor() // one resolve at a time before API 34
     private var notifyId = 100
+    private var watchingWifi = false
+    private val wifi = object : ConnectivityManager.NetworkCallback() {
+        override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
+            if (properties.linkAddresses.any { !it.address.isLinkLocalAddress }) {
+                Core.node?.networkChanged()
+            }
+        }
+    }
+
+    private fun watchWifi() {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val request = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build()
+        runCatching { cm.registerNetworkCallback(request, wifi) }
+            .onSuccess { watchingWifi = true }
+            .onFailure { Log.w(TAG, "Wi-Fi watch: ${it.message}") }
+    }
+
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -79,7 +101,7 @@ class AdropService : Service(), Platform {
         io.execute {
             try {
                 val node = Core.start(this, this)
-                main.post { advertise(node.name(), node.fingerprint()); discover() }
+                main.post { advertise(node.name(), node.fingerprint()); discover(); watchWifi() }
             } catch (e: Exception) {
                 Log.e(TAG, "core: ${e.message}")
                 Core.emit(JSONObject().put("kind", "core-error").put("err", e.message).toString())
@@ -91,6 +113,7 @@ class AdropService : Service(), Platform {
         if (Core.setting(this, "background")) START_STICKY else START_NOT_STICKY
 
     override fun onDestroy() {
+        if (watchingWifi) getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(wifi)
         registration?.let { runCatching { nsd.unregisterService(it) } }
         discovery?.let { runCatching { nsd.stopServiceDiscovery(it) } }
         Core.stop()

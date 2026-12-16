@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
@@ -52,6 +53,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // Outgoing batch.
   List<String> _staged = [];
   bool _sending = false;
+  String? _fileSendId;
+  bool _fileSendReady = false;
+  bool _cancellingFiles = false;
 
   /// A text or clipboard send is under way: the button shows it and takes
   /// no second tap. Outside the LAN it waits for a direct channel, seconds.
@@ -246,6 +250,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           'pair-error' ||
           'paired' ||
           'queue-sent' ||
+          'queue-cancelled' ||
           'queue-error':
         _refresh();
     }
@@ -325,8 +330,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _sendNext = true;
       return false;
     }
+    final backend = b;
+    final cancellable = backend is CancellableFiles
+        ? backend as CancellableFiles
+        : null;
+    final random = Random.secure();
+    final id = cancellable == null
+        ? null
+        : List.generate(
+            16,
+            (_) => random.nextInt(256),
+          ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
     setState(() {
       _sending = true;
+      _fileSendId = id;
+      _fileSendReady = false;
       _outError = null;
       // The button shows where the send is; the line under the files keeps
       // only its result.
@@ -335,9 +353,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     });
     var ok = false;
     try {
-      final queued = await b.sendFiles(target, batch, (line) {
-        if (mounted) setState(() => _onSendLine(line));
-      });
+      void progress(String line) {
+        if (mounted) {
+          setState(() {
+            _fileSendReady = id != null;
+            _onSendLine(line);
+          });
+        }
+      }
+
+      final queued = id == null
+          ? await backend.sendFiles(target, batch, progress)
+          : await cancellable!.sendCancellableFiles(
+              id,
+              target,
+              batch,
+              progress,
+            );
       ok = true;
       if (!mounted) return ok;
       if (identical(_staged, batch)) {
@@ -351,15 +383,29 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (queued.isNotEmpty) _refresh();
     } catch (e) {
       if (!mounted) return ok;
+      final cancelled = e is BackendException && e.code == 'send-cancelled';
       if (identical(_staged, batch)) {
-        setState(() => _outError = '$e');
+        setState(() {
+          if (cancelled) {
+            _outLine = l.fileSendCancelled;
+          } else {
+            _outError = '$e';
+          }
+        });
       } else {
-        _toast(l.sendingItemsFailed(batch.length, '$e'));
+        _toast(
+          cancelled
+              ? l.fileSendCancelled
+              : l.sendingItemsFailed(batch.length, '$e'),
+        );
       }
     } finally {
       if (mounted) {
         setState(() {
           _sending = false;
+          _fileSendId = null;
+          _fileSendReady = false;
+          _cancellingFiles = false;
           _clearSendLine();
         });
       }
@@ -369,6 +415,22 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (!_sentStaged) _sendStaged();
     }
     return ok;
+  }
+
+  Future<void> _cancelFiles() async {
+    final id = _fileSendId;
+    final backend = b;
+    if (id == null || backend is! CancellableFiles || _cancellingFiles) return;
+    setState(() => _cancellingFiles = true);
+    try {
+      await (backend as CancellableFiles).cancelFileSend(id);
+      // The send's own result tells us if it stopped or had already finished.
+    } catch (e) {
+      if (mounted && _fileSendId == id) {
+        setState(() => _cancellingFiles = false);
+        _toast('$e');
+      }
+    }
   }
 
   Future<void> _chooseFiles() async {
@@ -1108,12 +1170,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         : _canSend
         ? '$_sendLabel → $_target'
         : _sendLabel;
-    return SendButton(
+    final send = SendButton(
       label: label,
       detail: detail,
       pct: pct,
       busy: busy,
       onTap: _canSend ? (onTap ?? _send) : null,
+    );
+    if (!_fileSendReady) return send;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        send,
+        TextButton(
+          onPressed: _cancellingFiles ? null : _cancelFiles,
+          child: Text(l.cancelFileSend),
+        ),
+      ],
     );
   }
 

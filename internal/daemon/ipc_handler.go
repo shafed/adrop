@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"time"
@@ -114,9 +115,13 @@ func (d *Daemon) handleIPC(ctx context.Context, conn net.Conn) {
 		}
 		ctx, cancel := cancelOnDisconnect(ctx, conn)
 		defer cancel()
-		reason, err := d.SendFilesOrQueue(ctx, target, req.Files, progress)
+		reason, err := d.SendFilesOrQueueID(ctx, req.ID, target, req.Files, progress)
 		if err != nil {
-			send(ipc.Response{Err: err.Error(), Done: true})
+			code := ""
+			if errors.Is(err, ErrSendCancelled) {
+				code = "send-cancelled"
+			}
+			send(ipc.Response{Err: err.Error(), Code: code, Done: true})
 			return
 		}
 		if reason != "" {

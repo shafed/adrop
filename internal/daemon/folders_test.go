@@ -110,7 +110,7 @@ func TestManifestRejectsSymlinks(t *testing.T) {
 	if err := os.Symlink(t.TempDir(), filepath.Join(dir, "link")); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := buildManifest([]string{dir}); err == nil {
+	if _, _, err := buildManifestContext(context.Background(), []string{dir}); err == nil {
 		t.Fatal("accepted symlink")
 	}
 }

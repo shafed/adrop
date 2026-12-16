@@ -111,7 +111,10 @@ One column, the same as the phone: the paired devices to send to, nearby
 adrop devices to pair with, files (choose, drop onto the window, or Ctrl+V a
 copied path), the clipboard, and what came in. If the daemon isn't running,
 the window says so and offers **Start daemon**. The QR button pairs by QR, the
-devices button renames and revokes, Esc goes back. A bare `adrop` opens it.
+devices button renames and revokes, Esc goes back. A bare `adrop` opens it. A send to an
+unreachable paired device waits in the outbox and retries on discovery or
+network changes. **Cancel sending** stops an active or queued send; files
+the other device already acknowledged stay there.
 
 ### Windows
 

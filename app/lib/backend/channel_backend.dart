@@ -9,7 +9,7 @@ import 'models.dart';
 
 /// The core embedded in the Android app (core/, gomobile), reached through
 /// the AdropService in Kotlin.
-class ChannelBackend implements Backend {
+class ChannelBackend implements Backend, CancellableFiles {
   static const _calls = MethodChannel('adrop/core');
   static const _events = EventChannel('adrop/events');
 
@@ -85,12 +85,24 @@ class ChannelBackend implements Backend {
     String target,
     List<String> paths,
     void Function(String) progress,
+  ) => sendCancellableFiles('', target, paths, progress);
+
+  @override
+  Future<void> cancelFileSend(String id) => unqueue(id);
+
+  @override
+  Future<String> sendCancellableFiles(
+    String id,
+    String target,
+    List<String> paths,
+    void Function(String) progress,
   ) async {
     final sub = events()
-        .where((e) => e.kind == 'send-progress')
+        .where((e) => e.kind == 'send-progress' && e.transferId == id)
         .listen((e) => progress(e.file));
     try {
       return await _call<String>('sendFiles', {
+        'id': id,
         'target': target,
         'paths': jsonEncode(paths),
       });
@@ -106,7 +118,7 @@ class ChannelBackend implements Backend {
     void Function(String)? progress,
   ]) async {
     final sub = events()
-        .where((e) => e.kind == 'send-progress')
+        .where((e) => e.kind == 'send-progress' && e.transferId.isEmpty)
         .listen((e) => progress?.call(e.file));
     try {
       return await _call<String>('sendText', {

@@ -169,7 +169,7 @@ class MainActivity : FlutterActivity() {
                         "pairWith" -> Core.require().pairWith(call.arguments as String)
                         "pendingPairs" -> Core.require().pendingPairs()
                         "confirmPair" -> Core.require().confirmPair(call.argument<String>("id"), call.argument<Boolean>("ok") == true).let { null }
-                        "sendFiles" -> Core.require().sendFiles(call.argument<String>("target"), call.argument<String>("paths"))
+                        "sendFiles" -> Core.require().sendFilesWithID(call.argument<String>("id") ?: "", call.argument<String>("target"), call.argument<String>("paths"))
                         "sendText" -> Core.require().sendText(call.argument<String>("target"), call.argument<String>("text"))
                         "queue" -> Core.require().queue()
                         "unqueue" -> Core.require().unqueue(call.arguments as String).let { null }
@@ -217,7 +217,8 @@ class MainActivity : FlutterActivity() {
                 } catch (e: CodedException) {
                     main.post { result.error(e.code, e.message, null) }
                 } catch (e: Exception) {
-                    main.post { result.error("core", e.message, null) }
+                    val code = if (call.method == "sendFiles" && e.message == "file send cancelled") "send-cancelled" else "core"
+                    main.post { result.error(code, e.message, null) }
                 }
             }
         }

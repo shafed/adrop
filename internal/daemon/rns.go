@@ -63,7 +63,7 @@ func (d *Daemon) startRNS(ctx context.Context) {
 	d.logger.Printf("rns: address %s", node.Address())
 	go m.Run(ctx)
 	go d.rnsInbox(ctx, node)
-	go d.runQueue(ctx)
+	d.startQueue(ctx)
 }
 
 func (d *Daemon) rnsState() (*rns.Node, *rns.HubManager) {
@@ -231,9 +231,11 @@ type rnsFields struct {
 
 	// The queue of sends waiting for a channel (queue.go) and clipboard
 	// texts arriving through the hubs in parts.
-	queueMu   sync.Mutex
-	queueKick chan struct{}
-	queueAll  bool // Options.QueueUnreachable
-	clipMu    sync.Mutex
-	clips     map[string]*clipParts
+	queueMu     sync.Mutex
+	queueOnce   sync.Once
+	activeSends map[string]context.CancelFunc
+	queueKick   chan struct{}
+	queueAll    bool // Options.QueueUnreachable
+	clipMu      sync.Mutex
+	clips       map[string]*clipParts
 }
